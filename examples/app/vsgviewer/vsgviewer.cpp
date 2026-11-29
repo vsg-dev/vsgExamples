@@ -51,6 +51,8 @@ int main(int argc, char** argv)
         // set up defaults and read command line arguments to override them
         vsg::CommandLine arguments(&argc, argv);
 
+        if (size_t alignment; arguments.read("--alignment", alignment)) vsg::Allocator::instance().reset(new vsg::IntrusiveAllocator(std::move(vsg::Allocator::instance()), alignment));
+
         // create windowTraits using the any command line arugments to configure settings
         auto windowTraits = vsg::WindowTraits::create(arguments);
 
@@ -74,6 +76,7 @@ int main(int argc, char** argv)
 
         bool reportAverageFrameRate = arguments.read("--fps");
         bool reportMemoryStats = arguments.read("--rms");
+        bool reportDescriptorPoolStats = arguments.read("--dps");
         if (arguments.read({"-t", "--test"}))
         {
             windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
@@ -97,9 +100,22 @@ int main(int argc, char** argv)
         auto pathFilename = arguments.value<vsg::Path>("", "-p");
         auto loadLevels = arguments.value(0, "--load-levels");
         auto maxPagedLOD = arguments.value(0, "--maxPagedLOD");
+        auto LODScale = arguments.value<double>(1.0, "--LODScale");
+
         auto horizonMountainHeight = arguments.value(0.0, "--hmh");
         auto nearFarRatio = arguments.value<double>(0.001, "--nfr");
         if (arguments.read("--rgb")) options->mapRGBtoRGBAHint = false;
+
+        std::string shaderSetName;
+        vsg::Path shaderSetFilename;
+        while(arguments.read("--ss", shaderSetName, shaderSetFilename))
+        {
+            if (auto shaderSet = vsg::read_cast<vsg::ShaderSet>(shaderSetFilename, options))
+            {
+                options->shaderSets[shaderSetName] = shaderSet;
+                vsg::info("assigned shaderSets[", shaderSetName, "] = ", shaderSet);
+            }
+        }
 
         bool depthClamp = arguments.read({"--dc", "--depthClamp"});
         if (depthClamp)
@@ -297,7 +313,7 @@ int main(int argc, char** argv)
         {
             cameraAnimation->play();
 
-            if (reportAverageFrameRate && maxTime == std::numeric_limits<double>::max())
+            if (reportAverageFrameRate && (maxTime == std::numeric_limits<double>::max()) && (numFrames < 0))
             {
                 maxTime = cameraAnimation->animation->maxTime();
             }
@@ -318,7 +334,13 @@ int main(int argc, char** argv)
             std::cout << "No. of tiles loaded " << loadPagedLOD.numTiles << " in " << time << "ms." << std::endl;
         }
 
-        auto commandGraph = vsg::createCommandGraphForView(window, camera, vsg_scene);
+        auto view = vsg::View::create(camera);
+        view->LODScale = LODScale;
+        view->addChild(vsg::createHeadlight());
+        view->addChild(vsg_scene);
+
+        auto renderGraph = vsg::RenderGraph::create(window, view);
+        auto commandGraph = vsg::CommandGraph::create(window, renderGraph);
         viewer->assignRecordAndSubmitTaskAndPresentation({commandGraph});
 
         if (instrumentation) viewer->assignInstrumentation(instrumentation);
@@ -409,6 +431,24 @@ int main(int argc, char** argv)
             {
                 vsg::LogOutput output;
                 options->sharedObjects->report(output);
+
+                vsg::Allocator::instance()->report(std::cout);
+
+                for (auto& task : viewer->recordAndSubmitTasks)
+                {
+                    if (task->databasePager) output(task->databasePager, ", targetMaxNumPagedLODWithHighResSubgraphs = ", task->databasePager->targetMaxNumPagedLODWithHighResSubgraphs);
+                }
+            }
+        }
+
+        if (reportDescriptorPoolStats)
+        {
+            for (auto& task : viewer->recordAndSubmitTasks)
+            {
+                if (auto dps = task->device->descriptorPools.ref_ptr())
+                {
+                    dps->report(std::cout);
+                }
             }
         }
 

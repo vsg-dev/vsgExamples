@@ -1,7 +1,7 @@
-cmake_minimum_required(VERSION 3.7)
+cmake_minimum_required(VERSION 3.10)
 
 project(vsgExamples
-        VERSION 1.1.10
+        VERSION 1.1.17
         DESCRIPTION "Set of example programs that test and illustrate how to use the VulkanSceneGraph"
         LANGUAGES CXX C
 )
@@ -21,21 +21,20 @@ if (VULKAN_SDK)
     set(ENV{VULKAN_SDK} ${VULKAN_SDK})
 endif()
 
-find_package(vsg 1.1.12)
+find_package(vsg 1.1.18)
 
 vsg_setup_dir_vars()
 vsg_setup_build_vars()
 
 # find the optional vsgXchange that can be used for reading a range of image and 3d model formats and shader compilation
-find_package(vsgXchange 1.1.8 QUIET)
+find_package(vsgXchange 1.1.15 QUIET)
 
 # find the optional vsgImGui that can be used for GUI elements added into graphics windows.
 find_package(vsgImGui QUIET)
 
 find_package(Tracy QUIET)
 
-# set the use of C++17 globally as all examples require it
-set(CMAKE_CXX_STANDARD 17)
+find_package(meshoptimizer QUIET)
 
 if (MSVC)
     # MSVC assumes system-wide eight-bit code page (e.g. CP1252, CP1250) if there's no BOM

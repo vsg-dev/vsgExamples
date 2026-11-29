@@ -223,8 +223,8 @@ int main(int argc, char** argv)
         else
         {
             auto mipmapLayout = image->getMipmapLayout();
-            auto [width, height, depth] = image->pixelExtents();
-            vsg::vec2 extents(width, height);
+            auto [width, height, depth, numLayers] = image->pixelExtents();
+            vsg::vec2 extents(static_cast<float>(width), static_cast<float>(height));
 
             // default mipmap settings
             {

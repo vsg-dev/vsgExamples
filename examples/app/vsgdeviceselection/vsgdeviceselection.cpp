@@ -46,6 +46,8 @@ int main(int argc, char** argv)
 #endif
         options->readOptions(arguments);
 
+        auto numFrames = arguments.value(-1, "-f");
+
         if (vkEnumerateInstanceVersion(&windowTraits->vulkanVersion) == VK_SUCCESS)
         {
             std::cout << "vkEnumerateInstanceVersion() " << windowTraits->vulkanVersion << std::endl;
@@ -215,8 +217,6 @@ int main(int argc, char** argv)
                 if (windowTraits->apiDumpLayer) requestedLayers.push_back("VK_LAYER_LUNARG_api_dump");
             }
 
-            vsg::Names validatedNames = vsg::validateInstancelayerNames(requestedLayers);
-
             vsg::Names deviceExtensions;
             deviceExtensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
             deviceExtensions.insert(deviceExtensions.end(), windowTraits->deviceExtensionNames.begin(), windowTraits->deviceExtensionNames.end());
@@ -230,7 +230,7 @@ int main(int argc, char** argv)
             }
 
             vsg::QueueSettings queueSettings{vsg::QueueSetting{queueFamily, {1.0}}, vsg::QueueSetting{presentFamily, {1.0}}};
-            auto device = vsg::Device::create(physicalDevice, queueSettings, validatedNames, deviceExtensions, windowTraits->deviceFeatures, instance->getAllocationCallbacks());
+            auto device = vsg::Device::create(physicalDevice, queueSettings, deviceExtensions, windowTraits->deviceFeatures, instance->getAllocationCallbacks());
 
             std::cout << "Created our own vsg::Device " << device << std::endl;
 
@@ -295,7 +295,7 @@ int main(int argc, char** argv)
         viewer->compile();
 
         // rendering main loop
-        while (viewer->advanceToNextFrame())
+        while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
         {
             // pass any events into EventHandlers assigned to the Viewer
             viewer->handleEvents();

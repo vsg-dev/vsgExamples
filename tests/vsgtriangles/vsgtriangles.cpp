@@ -159,6 +159,8 @@ vsg::ref_ptr<vsg::Group> createScene(
     size_t totalTriangles{0};
     size_t totalVertices{0};
     size_t totalBytes{0};
+    size_t totalDrawCommands{0};
+    size_t totalStateGroup{0};
 
     for (size_t pi{0}; pi < numPipelines; ++pi)
     {
@@ -193,13 +195,17 @@ vsg::ref_ptr<vsg::Group> createScene(
             totalTriangles += numTriangles;
             totalVertices += numVertices;
             totalBytes += numVertices * (sizeof(vsg::vec3) + sizeof(vsg::vec4) + sizeof(uint32_t));
+            totalDrawCommands += 1;
         }
 
         sceneGraph->addChild(stateGroup);
+        totalStateGroup += 1;
     }
 
     std::cout << "number of triangles: " << totalTriangles << std::endl;
     std::cout << "number of vertices:  " << totalVertices << std::endl;
+    std::cout << "number of draw commands:  " << totalDrawCommands << std::endl;
+    std::cout << "number of state groups:  " << totalStateGroup << std::endl;
     std::cout << "size of scene: " << totalBytes / std::pow(2, 20) << " MB\n";
 
     return sceneGraph;
@@ -211,20 +217,17 @@ int main(int argc, char** argv)
     {
         vsg::CommandLine arguments(&argc, argv);
 
+        auto windowTraits = vsg::WindowTraits::create(arguments);
+
         if (int log_level = 0; arguments.read("--log-level", log_level)) vsg::Logger::instance()->level = vsg::Logger::Level(log_level);
 
         auto numPipelines = arguments.value(1u, {"--numPipelines", "-p"});
         auto numDrawCalls = arguments.value(1u, {"--numDrawCalls", "-c"});
         auto numTriangles = arguments.value(vsg::uivec3{10, 10, 10}, {"--numTriangles", "-n"});
+        auto numFrames = arguments.value(-1, "-f");
 
         auto sceneGraph = createScene(numPipelines, numDrawCalls, numTriangles);
 
-        /// Window
-        auto windowTraits = vsg::WindowTraits::create();
-        windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-        windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-        windowTraits->windowTitle = "triangles";
-        windowTraits->samples = VK_SAMPLE_COUNT_4_BIT;
         auto window = vsg::Window::create(windowTraits);
         if (!window)
         {
@@ -271,7 +274,7 @@ int main(int argc, char** argv)
         view->addChild(sceneGraph);
         viewer->compile();
 
-        while (viewer->advanceToNextFrame())
+        while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
         {
             viewer->handleEvents();
             viewer->update();

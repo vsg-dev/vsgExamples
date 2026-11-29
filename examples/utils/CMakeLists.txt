@@ -6,6 +6,7 @@ add_subdirectory(vsgstoragebuffer)
 add_subdirectory(vsgterrainheight)
 add_subdirectory(vsgcustomshaderset)
 add_subdirectory(vsginstrumentation)
+add_subdirectory(vsghighlight)
 
 if (Tracy_FOUND)
     add_subdirectory(vsgtracyinstrumentation)
