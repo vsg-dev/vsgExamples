@@ -9,6 +9,11 @@
 
 int main(int argc, char** argv)
 {
+    // set up defaults and read command line arguments to override them
+    vsg::CommandLine arguments(&argc, argv);
+
+    auto windowTraits = vsg::WindowTraits::create(arguments);
+
     // use the vsg::Options object to pass the ReaderWriter_all to use when reading files.
     auto options = vsg::Options::create();
 #ifdef vsgXchange_FOUND
@@ -17,17 +22,8 @@ int main(int argc, char** argv)
     options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
     options->sharedObjects = vsg::SharedObjects::create();
 
-    // set up defaults and read command line arguments to override them
-    vsg::CommandLine arguments(&argc, argv);
-
     // read any command line options that the ReaderWriters support
-    arguments.read(options);
-
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "vscustomshaderset";
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    windowTraits->synchronizationLayer = arguments.read("--sync");
+    options->readOptions(arguments);
 
     auto numFrames = arguments.value(-1, "-f");
     auto outputFilename = arguments.value<vsg::Path>("", "-o");
@@ -41,8 +37,17 @@ int main(int argc, char** argv)
     options->shaderSets["pbr"] = shaderSet;
     if (!shaderSet)
     {
-        std::cout<<"No vsg::ShaderSet to process."<<std::endl;
+        std::cout << "No vsg::ShaderSet to process." << std::endl;
         return 1;
+    }
+
+    std::string fogFunction;
+    if (arguments.read("--func", fogFunction))
+    {
+        if (!shaderSet->defaultShaderHints) shaderSet->defaultShaderHints = vsg::ShaderCompileSettings::create();
+        shaderSet->defaultShaderHints->defines["FOG_FUNCTION"] = fogFunction;
+
+        //std::cout<<"shaderSet->defaultShaderHints->defines = "<<shaderSet->defaultShaderHints->defines.values<<std::endl;
     }
 
     bool fogSet = false;
@@ -115,7 +120,6 @@ int main(int argc, char** argv)
         return 1;
     }
 
-
     if (outputFilename)
     {
         vsg::write(vsg_scene, outputFilename, options);
@@ -183,7 +187,7 @@ int main(int argc, char** argv)
     {
         auto fs = viewer->getFrameStamp();
         double fps = static_cast<double>(fs->frameCount) / std::chrono::duration<double, std::chrono::seconds::period>(vsg::clock::now() - viewer->start_point()).count();
-        std::cout<<"Average frame rate = "<<fps<<" fps"<<std::endl;
+        std::cout << "Average frame rate = " << fps << " fps" << std::endl;
     }
     return 0;
 }

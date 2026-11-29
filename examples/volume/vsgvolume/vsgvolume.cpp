@@ -120,21 +120,21 @@ void main() {
 
 void updateBaseTexture3D(vsg::floatArray3D& image, float value)
 {
-    for (size_t d = 0; d < image.depth(); ++d)
+    for (uint32_t d = 0; d < image.depth(); ++d)
     {
         float d_ratio = static_cast<float>(d) / static_cast<float>(image.depth() - 1);
-        for (size_t r = 0; r < image.height(); ++r)
+        for (uint32_t r = 0; r < image.height(); ++r)
         {
             float r_ratio = static_cast<float>(r) / static_cast<float>(image.height() - 1);
-            for (size_t c = 0; c < image.width(); ++c)
+            for (uint32_t c = 0; c < image.width(); ++c)
             {
                 float c_ratio = static_cast<float>(c) / static_cast<float>(image.width() - 1);
 
-                vsg::vec3 delta((r_ratio - 0.5f), (c_ratio - 0.5f), (d_ratio - 0.5));
+                vsg::vec3 delta((r_ratio - 0.5f), (c_ratio - 0.5f), (d_ratio - 0.5f));
                 float angle = atan2(delta.x, delta.y);
                 float distance_from_center = sqrt(d_ratio * d_ratio + r_ratio * r_ratio);
 
-                float intensity = (sin(1.0 * angle + 30.0f * distance_from_center + 10.0 * value) + 1.0f) * 0.5f;
+                float intensity = (sin(1.0f * angle + 30.0f * distance_from_center + 10.0f * value) + 1.0f) * 0.5f;
                 image.set(c, r, d, 1.0f - intensity);
             }
         }
@@ -195,6 +195,8 @@ int main(int argc, char** argv)
     // set up defaults and read command line arguments to override them
     vsg::CommandLine arguments(&argc, argv);
 
+    auto windowTraits = vsg::WindowTraits::create(arguments);
+
     auto options = vsg::Options::create();
     options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
 
@@ -203,11 +205,7 @@ int main(int argc, char** argv)
     options->add(vsgXchange::all::create());
 #endif
 
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->debugLayer = true;
-    windowTraits->apiDumpLayer = false;
-    windowTraits->width = 1000;
-    windowTraits->height = 1000;
+    auto numFrames = arguments.value(-1, "-f");
 
     if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
 
@@ -224,12 +222,11 @@ int main(int argc, char** argv)
         return {};
     }
 
-
     vsg::ref_ptr<vsg::Data> textureData;
     if (auto texturePath = arguments.value<vsg::Path>("", "-i"))
     {
         textureData = vsg::read_cast<vsg::Data>(texturePath, options);
-        std::cout<<"Reading "<<textureData<<" from "<<texturePath<<std::endl;
+        std::cout << "Reading " << textureData << " from " << texturePath << std::endl;
     }
 
     if (!textureData)
@@ -267,7 +264,6 @@ int main(int argc, char** argv)
     vsg::VertexInputState::Attributes vertexAttributeDescriptions{
         VkVertexInputAttributeDescription{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0}, // vertex data
     };
-
 
     auto rasterizationState = vsg::RasterizationState::create();
     rasterizationState->cullMode = VK_CULL_MODE_FRONT_BIT;
@@ -323,7 +319,7 @@ int main(int argc, char** argv)
     // camera related details
     auto viewport = vsg::ViewportState::create(0, 0, window->extent2D().width, window->extent2D().height);
     auto perspective = vsg::Perspective::create(60.0, static_cast<double>(window->extent2D().width) / static_cast<double>(window->extent2D().height), 0.1, 20.0);
-    auto lookAt = vsg::LookAt::create(vsg::dvec3(1.0, 1.0, 1.0)*2.0, vsg::dvec3(0.5, 0.5, 0.5), vsg::dvec3(0.0, 0.0, 1.0));
+    auto lookAt = vsg::LookAt::create(vsg::dvec3(1.0, 1.0, 1.0) * 2.0, vsg::dvec3(0.5, 0.5, 0.5), vsg::dvec3(0.0, 0.0, 1.0));
     auto camera = vsg::Camera::create(perspective, lookAt, viewport);
 
     auto commandGraph = vsg::createCommandGraphForView(window, camera, scenegraph);
@@ -337,7 +333,7 @@ int main(int argc, char** argv)
     viewer->addEventHandler(vsg::Trackball::create(camera));
 
     // main frame loop
-    while (viewer->advanceToNextFrame())
+    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
     {
         // pass any events into EventHandlers assigned to the Viewer
         viewer->handleEvents();

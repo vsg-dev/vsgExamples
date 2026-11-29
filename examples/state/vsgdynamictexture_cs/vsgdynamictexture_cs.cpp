@@ -11,26 +11,33 @@ public:
     {
         using value_type = typename A::value_type;
         float r_mult = 1.0f / static_cast<float>(image.height() - 1);
-        float r_offset = 0.5f + sin(value) * 0.25f;
+        float r_offset = 0.5f + static_cast<float>(sin(value)) * 0.25f;
 
         float c_mult = 1.0f / static_cast<float>(image.width() - 1);
-        float c_offset = 0.5f + cos(value) * 0.25f;
+        float c_offset = 0.5f + static_cast<float>(cos(value)) * 0.25f;
 
-        for (size_t r = 0; r < image.height(); ++r)
+        for (uint32_t r = 0; r < image.height(); ++r)
         {
             float r_ratio = static_cast<float>(r) * r_mult;
             value_type* ptr = &image.at(0, r);
-            for (size_t c = 0; c < image.width(); ++c)
+            for (uint32_t c = 0; c < image.width(); ++c)
             {
                 float c_ratio = static_cast<float>(c) * c_mult;
 
                 float intensity = 0.5f - ((r_ratio - r_offset) * (r_ratio - r_offset)) + ((c_ratio - c_offset) * (c_ratio - c_offset));
 
-                ptr->r = intensity * intensity;
-                ptr->g = intensity;
-                ptr->b = intensity;
+                if constexpr (std::is_same_v<value_type, float>)
+                {
+                    (*ptr) = intensity * intensity;
+                }
+                else
+                {
+                    ptr->r = intensity * intensity;
+                    ptr->g = intensity;
+                    ptr->b = intensity;
 
-                if constexpr (std::is_same_v<value_type, vsg::vec4>) ptr->a = 1.0f;
+                    if constexpr (std::is_same_v<value_type, vsg::vec4>) ptr->a = 1.0f;
+                }
 
                 ++ptr;
             }
@@ -56,16 +63,7 @@ int main(int argc, char** argv)
     // set up defaults and read command line arguments to override them
     vsg::CommandLine arguments(&argc, argv);
 
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    windowTraits->synchronizationLayer = arguments.read("--sync");
-    if (arguments.read("--IMMEDIATE")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
-    if (arguments.read("--double-buffer")) windowTraits->swapchainPreferences.imageCount = 2;
-    if (arguments.read("--triple-buffer")) windowTraits->swapchainPreferences.imageCount = 3; // default
-    arguments.read("--window", windowTraits->width, windowTraits->height);
-    arguments.read("--screen", windowTraits->screenNum);
-    arguments.read("--display", windowTraits->display);
+    auto windowTraits = vsg::WindowTraits::create(arguments);
     if (arguments.read("-t"))
     {
         windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
@@ -315,7 +313,7 @@ int main(int argc, char** argv)
 
         if (nestedCommandGraph)
         {
-            std::cout<<"Using nested CommandGraphs, with the compute CommandGraph added as a child of the graphics CommandGraph."<<std::endl;
+            std::cout << "Using nested CommandGraphs, with the compute CommandGraph added as a child of the graphics CommandGraph." << std::endl;
             compute_commandGraph->submitOrder = -1; // make sure the compute_commandGraph is placed before the graphics_commandGraph when it's submitted to the VkQueue.
             graphics_commandGraph->addChild(compute_commandGraph);
             viewer->assignRecordAndSubmitTaskAndPresentation({graphics_commandGraph});

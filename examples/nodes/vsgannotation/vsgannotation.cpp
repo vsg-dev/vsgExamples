@@ -26,7 +26,7 @@ class NamedGroup : public vsg::Inherit<experimental::Annotation<vsg::Group>, Nam
 public:
     NamedGroup()
     {
-        debugColor = vsg::vec4(.8, .8, .8, 1.0);
+        debugColor = vsg::vec4(.8f, .8f, .8f, 1.0f);
     }
 
     using experimental::Annotation<vsg::Group>::accept;
@@ -51,7 +51,7 @@ vsg::ref_ptr<NamedGroup> createAnnotatedScene(const std::vector<std::string>& na
     {
         vsg::ComputeBounds computeBounds;
         (*nodeItr)->accept(computeBounds);
-        double width =  (computeBounds.bounds.max.x - computeBounds.bounds.min.x) * 1.1;
+        double width = (computeBounds.bounds.max.x - computeBounds.bounds.min.x) * 1.1;
         vsg::dmat4 mat = vsg::translate(xExtent + width / 2, 0.0, 0.0);
         auto matNode = NamedTransform::create(mat);
         matNode->annotation = *nameItr;
@@ -61,7 +61,6 @@ vsg::ref_ptr<NamedGroup> createAnnotatedScene(const std::vector<std::string>& na
     }
     return scene;
 }
-
 
 void enableGenerateDebugInfo(vsg::ref_ptr<vsg::Options> options)
 {
@@ -88,34 +87,11 @@ int main(int argc, char** argv)
         // set up defaults and read command line arguments to override them
         vsg::CommandLine arguments(&argc, argv);
 
-        // set up vsg::Options to pass in filepaths, ReaderWriters and other IO related options to use when reading and writing files.
-        auto options = vsg::Options::create();
-        options->sharedObjects = vsg::SharedObjects::create();
-        options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
-        options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
+        auto windowTraits = vsg::WindowTraits::create(arguments);
 
-#ifdef vsgXchange_all
-        // add vsgXchange's support for reading and writing 3rd party file formats
-        options->add(vsgXchange::all::create());
-#endif
-
-        arguments.read(options);
-
-        auto windowTraits = vsg::WindowTraits::create();
         // Use the VK_EXT_debug_utils extension, the point of this demo
         windowTraits->debugUtils = true;
-        windowTraits->windowTitle = "vsgviewer";
-        windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-        windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-        windowTraits->synchronizationLayer = arguments.read("--sync");
         bool reportAverageFrameRate = arguments.read("--fps");
-        if (int mt = 0; arguments.read({"--memory-tracking", "--mt"}, mt)) vsg::Allocator::instance()->setMemoryTracking(mt);
-        if (arguments.read("--double-buffer")) windowTraits->swapchainPreferences.imageCount = 2;
-        if (arguments.read("--triple-buffer")) windowTraits->swapchainPreferences.imageCount = 3; // default
-        if (arguments.read("--IMMEDIATE")) { windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR; }
-        if (arguments.read("--FIFO")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_FIFO_KHR;
-        if (arguments.read("--FIFO_RELAXED")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_FIFO_RELAXED_KHR;
-        if (arguments.read("--MAILBOX")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_MAILBOX_KHR;
         if (arguments.read({"-t", "--test"}))
         {
             windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
@@ -130,14 +106,19 @@ int main(int argc, char** argv)
             reportAverageFrameRate = true;
         }
 
-        if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-        if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-        if (arguments.read({"--no-frame", "--nf"})) windowTraits->decoration = false;
-        if (arguments.read("--or")) windowTraits->overrideRedirect = true;
-        if (arguments.read("--d32")) windowTraits->depthFormat = VK_FORMAT_D32_SFLOAT;
-        arguments.read("--screen", windowTraits->screenNum);
-        arguments.read("--display", windowTraits->display);
-        arguments.read("--samples", windowTraits->samples);
+        // set up vsg::Options to pass in filepaths, ReaderWriters and other IO related options to use when reading and writing files.
+        auto options = vsg::Options::create();
+        options->sharedObjects = vsg::SharedObjects::create();
+        options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
+        options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
+
+#ifdef vsgXchange_all
+        // add vsgXchange's support for reading and writing 3rd party file formats
+        options->add(vsgXchange::all::create());
+#endif
+
+        options->readOptions(arguments);
+
         auto numFrames = arguments.value(-1, "-f");
         auto pathFilename = arguments.value<vsg::Path>("", "-p");
         auto loadLevels = arguments.value(0, "--load-levels");
@@ -236,7 +217,7 @@ int main(int argc, char** argv)
 
         if (pathFilename)
         {
-            auto cameraAnimation = vsg::CameraAnimation::create(camera, pathFilename, options);
+            auto cameraAnimation = vsg::CameraAnimationHandler::create(camera, pathFilename, options);
             viewer->addEventHandler(cameraAnimation);
             if (cameraAnimation->animation) cameraAnimation->play();
         }
@@ -264,7 +245,7 @@ int main(int argc, char** argv)
         if (maxPagedLOD > 0)
         {
             // set targetMaxNumPagedLODWithHighResSubgraphs after Viewer::compile() as it will assign any DatabasePager if required.
-            for(auto& task : viewer->recordAndSubmitTasks)
+            for (auto& task : viewer->recordAndSubmitTasks)
             {
                 if (task->databasePager) task->databasePager->targetMaxNumPagedLODWithHighResSubgraphs = maxPagedLOD;
             }
@@ -289,7 +270,7 @@ int main(int argc, char** argv)
         {
             auto fs = viewer->getFrameStamp();
             double fps = static_cast<double>(fs->frameCount) / std::chrono::duration<double, std::chrono::seconds::period>(vsg::clock::now() - viewer->start_point()).count();
-            std::cout<<"Average frame rate = "<<fps<<" fps"<<std::endl;
+            std::cout << "Average frame rate = " << fps << " fps" << std::endl;
         }
     }
     catch (const vsg::Exception& ve)

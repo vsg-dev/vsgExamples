@@ -33,11 +33,7 @@ int main(int argc, char** argv)
     // set up defaults and read command line arguments to override them
     vsg::CommandLine arguments(&argc, argv);
 
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "rendertotexture";
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
+    auto windowTraits = vsg::WindowTraits::create(arguments);
 
     if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
 
@@ -106,6 +102,11 @@ int main(int argc, char** argv)
     auto secondary_camera = createCameraForScene(scenegraph2, 0, 0, width, height);
     auto view2 = vsg::View::create(secondary_camera, scenegraph2);
     renderGraph->addChild(view2);
+
+    // add lighting
+    auto headlight = vsg::createHeadlight();
+    view1->addChild(headlight);
+    view2->addChild(headlight);
 
     // add close handler to respond to the close window button and pressing escape
     viewer->addEventHandler(vsg::CloseHandler::create(viewer));

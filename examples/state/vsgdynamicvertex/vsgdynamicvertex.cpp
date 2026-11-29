@@ -8,7 +8,6 @@
 class FindVertexData : public vsg::Visitor
 {
 public:
-
     void apply(vsg::Object& object)
     {
         object.traverse(*this);
@@ -18,18 +17,21 @@ public:
     {
         if (geometry.arrays.empty()) return;
         geometry.arrays[0]->data->accept(*this);
+        bufferInfoSet.insert(geometry.arrays[0]);
     }
 
     void apply(vsg::VertexIndexDraw& vid)
     {
         if (vid.arrays.empty()) return;
         vid.arrays[0]->data->accept(*this);
+        bufferInfoSet.insert(vid.arrays[0]);
     }
 
     void apply(vsg::BindVertexBuffers& bvd)
     {
         if (bvd.arrays.empty()) return;
         bvd.arrays[0]->data->accept(*this);
+        bufferInfoSet.insert(bvd.arrays[0]);
     }
 
     void apply(vsg::vec3Array& vertices)
@@ -40,12 +42,11 @@ public:
         }
     }
 
-
     std::vector<vsg::ref_ptr<vsg::vec3Array>> getVerticesList()
     {
         std::vector<vsg::ref_ptr<vsg::vec3Array>> verticesList(verticesSet.size());
         auto vertices_itr = verticesList.begin();
-        for(auto& vertices : verticesSet)
+        for (auto& vertices : verticesSet)
         {
             (*vertices_itr++) = const_cast<vsg::vec3Array*>(vertices);
         }
@@ -54,6 +55,7 @@ public:
     }
 
     std::set<vsg::vec3Array*> verticesSet;
+    std::set<vsg::ref_ptr<vsg::BufferInfo>> bufferInfoSet;
 };
 
 int main(int argc, char** argv)
@@ -62,6 +64,8 @@ int main(int argc, char** argv)
     {
         // set up defaults and read command line arguments to override them
         vsg::CommandLine arguments(&argc, argv);
+
+        auto windowTraits = vsg::WindowTraits::create(arguments);
 
         // set up vsg::Options to pass in filepaths, ReaderWriters and other IO related options to use when reading and writing files.
         auto options = vsg::Options::create();
@@ -73,16 +77,6 @@ int main(int argc, char** argv)
         options->add(vsgXchange::all::create());
 #endif
 
-        auto windowTraits = vsg::WindowTraits::create();
-        windowTraits->windowTitle = "vsgdynamicvertex";
-        windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-        windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-        if (arguments.read("--double-buffer")) windowTraits->swapchainPreferences.imageCount = 2;
-        if (arguments.read("--triple-buffer")) windowTraits->swapchainPreferences.imageCount = 3; // default
-        if (arguments.read("--IMMEDIATE")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
-        if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-        if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-        arguments.read("--screen", windowTraits->screenNum);
         if (arguments.read({"-t", "--test"}))
         {
             windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
@@ -99,10 +93,15 @@ int main(int argc, char** argv)
         auto numFrames = arguments.value(-1, "-f");
 
         bool multiThreading = arguments.read("--mt");
-        auto modify = arguments.read("--modify");
+        auto modify = !arguments.read("--no-modify");
         auto dirty = arguments.read("--dirty");
-        auto dynamic = arguments.read("--dynamic") || dirty || modify;
-        bool lateTransfer = arguments.read("--late");
+
+        // set the dynamic hint to tell the Viewer::compile() to assign this vsg::Data to a vsg::TransferTask
+        vsg::DataVariance dataVariance = vsg::DYNAMIC_DATA;
+        if (arguments.read("--static"))
+            dataVariance = vsg::STATIC_DATA;
+        else if (arguments.read("--late"))
+            dataVariance = vsg::DYNAMIC_DATA_TRANSFER_AFTER_RECORD;
 
         if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
 
@@ -122,14 +121,13 @@ int main(int argc, char** argv)
 
         // visit the scene graph to collect all the vertex arrays
         size_t numVertices = 0;
-        auto verticesList = vsg::visit<FindVertexData>(vsg_scene).getVerticesList();
-        if (dynamic)
+        FindVertexData fdv;
+        vsg_scene->accept(fdv);
+        auto verticesList = fdv.getVerticesList();
+        for (auto& vertices : verticesList)
         {
-            for(auto& vertices : verticesList)
-            {
-                vertices->properties.dataVariance = lateTransfer ? vsg::DYNAMIC_DATA_TRANSFER_AFTER_RECORD : vsg::DYNAMIC_DATA;
-                numVertices += vertices->size();
-            }
+            vertices->properties.dataVariance = dataVariance;
+            numVertices += vertices->size();
         }
 
         vsg::info("number of dynamic vertex arrays : ", verticesList.size());
@@ -182,7 +180,6 @@ int main(int argc, char** argv)
 
         viewer->assignRecordAndSubmitTaskAndPresentation({commandGraph});
 
-
         vsg::info("multiThreading = ", multiThreading);
         if (multiThreading) viewer->setupThreading();
 
@@ -203,18 +200,34 @@ int main(int argc, char** argv)
 
             if (modify)
             {
-                for(auto& vertices : verticesList)
+                for (auto& vertices : verticesList)
                 {
-                    for(auto& v : *vertices)
+                    for (auto& v : *vertices)
                     {
-                        v.z += (sin(vsg::PI * frameCount / 180.0) * radius * 0.001);
+                        v.z += static_cast<float>(sin(vsg::PI * frameCount / 180.0) * radius * 0.001);
                     }
                     vertices->dirty();
+                }
+
+                if (dataVariance == vsg::STATIC_DATA)
+                {
+                    // If the data variance is static then we have to manually
+                    // assign the buffer info we want to transfer on each frame.
+                    // This approach is most apporopriate for occassional updates
+                    // for updates every frame it's best to declare the dataVaraince as DYANMIC_DATA
+                    for (auto& tasks : viewer->recordAndSubmitTasks)
+                    {
+                        auto transferTask = tasks->transferTask;
+                        for (auto& bufferInfo : fdv.bufferInfoSet)
+                        {
+                            transferTask->assign(vsg::BufferInfoList{bufferInfo});
+                        }
+                    }
                 }
             }
             else if (dirty)
             {
-                for(auto& vertices : verticesList)
+                for (auto& vertices : verticesList)
                 {
                     vertices->dirty();
                 }
@@ -227,7 +240,7 @@ int main(int argc, char** argv)
         auto fps = frameCount / (std::chrono::duration<double, std::chrono::seconds::period>(std::chrono::steady_clock::now() - startTime).count());
         double transferSpeed = (double)(numVertices * sizeof(vsg::vec3) * fps);
         std::cout << "Average fps = " << fps << std::endl;
-        std::cout << "Average transfer speed " <<(transferSpeed) / (1024.0 * 1024.0) << " Mb/sec"<<std::endl;
+        std::cout << "Average transfer speed " << (transferSpeed) / (1024.0 * 1024.0) << " Mb/sec" << std::endl;
     }
     catch (const vsg::Exception& exception)
     {

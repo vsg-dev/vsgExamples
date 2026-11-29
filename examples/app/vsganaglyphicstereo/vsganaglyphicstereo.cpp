@@ -10,7 +10,6 @@
 class ReplaceColorBlendState : public vsg::Visitor
 {
 public:
-
     ReplaceColorBlendState(vsg::Mask in_leftMask, vsg::Mask in_rightMask) :
         leftMask(in_leftMask),
         rightMask(in_rightMask) {}
@@ -61,7 +60,7 @@ public:
     }
 };
 
-vsg::ref_ptr<vsg::Node> createTextureQuad(const vsg::vec3& origin, const vsg::vec3& horizontal, const vsg::vec3& vertical, vsg::ref_ptr<vsg::Data> imageData, uint32_t mipmapLevelsHints = 0)
+vsg::ref_ptr<vsg::Node> createTextureQuad(const vsg::vec3& origin, const vsg::vec3& horizontal, const vsg::vec3& vertical, vsg::ref_ptr<vsg::Data> imageData, float mipmapLevelsHints = 0.0f)
 {
 
     // set up search paths to SPIRV shaders and textures
@@ -193,30 +192,7 @@ int main(int argc, char** argv)
     // set up defaults and read command line arguments to override them
     vsg::CommandLine arguments(&argc, argv);
 
-    double eyeSeperation = 0.06;
-    double screenDistance = 0.75;
-    double screenWidth = 0.55;
-
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "Anaglyphic Stereo";
-    windowTraits->fullscreen = true;
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-    arguments.read("--screen", windowTraits->screenNum);
-    arguments.read("--display", windowTraits->display);
-    auto outputFile = arguments.value<vsg::Path>("", "-o");
-
-    bool replacePipelineStates = !arguments.value<bool>(false, "--no-replace");
-
-    vsg::vec3 offset(0.0f, 0.0f, 0.0f);
-    arguments.read("--offset", offset.x, offset.z);
-
-    vsg::Path leftImageFilename, rightImageFilename;
-    arguments.read({"-s", "--stereo-pair"}, leftImageFilename, rightImageFilename);
-
-    if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
+    auto windowTraits = vsg::WindowTraits::create(arguments);
 
     auto options = vsg::Options::create();
     options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
@@ -225,6 +201,25 @@ int main(int argc, char** argv)
     // add vsgXchange's support for reading and writing 3rd party file formats
     options->add(vsgXchange::all::create());
 #endif
+
+    options->readOptions(arguments);
+
+    auto outputFile = arguments.value<vsg::Path>("", "-o");
+
+    bool replacePipelineStates = !arguments.value<bool>(false, "--no-replace");
+
+    double eyeSeperation = 0.06;
+    double screenDistance = 0.75;
+    double screenWidth = 0.55;
+
+    vsg::vec3 offset(0.0f, 0.0f, 0.0f);
+    arguments.read("--offset", offset.x, offset.z);
+
+    vsg::Path leftImageFilename, rightImageFilename;
+    arguments.read({"-s", "--stereo-pair"}, leftImageFilename, rightImageFilename);
+    auto numFrames = arguments.value(-1, "-f");
+
+    if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
 
     vsg::Mask leftMask = 0x1;
     vsg::Mask rightMask = 0x2;
@@ -240,8 +235,8 @@ int main(int argc, char** argv)
         if (leftImage && rightImage)
         {
             vsg::vec3 origin(0.0f, 0.0f, 0.0f);
-            vsg::vec3 horizontal(leftImage->width(), 0.0f, 0.0f);
-            vsg::vec3 vertical(0.0f, 0.0f, leftImage->height());
+            vsg::vec3 horizontal(static_cast<float>(leftImage->width()), 0.0f, 0.0f);
+            vsg::vec3 vertical(0.0f, 0.0f, static_cast<float>(leftImage->height()));
 
             auto leftQuad = createTextureQuad(origin - offset * 0.5f, horizontal, vertical, leftImage);
             auto rightQuad = createTextureQuad(origin + offset * 0.5f, horizontal, vertical, rightImage);
@@ -361,7 +356,7 @@ int main(int argc, char** argv)
     viewer->compile();
 
     // rendering main loop
-    while (viewer->advanceToNextFrame())
+    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
     {
         // pass any events into EventHandlers assigned to the Viewer
         viewer->handleEvents();

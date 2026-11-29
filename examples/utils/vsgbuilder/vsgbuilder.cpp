@@ -8,20 +8,17 @@
 
 int main(int argc, char** argv)
 {
+    // set up defaults and read command line arguments to override them
+    vsg::CommandLine arguments(&argc, argv);
+
+    auto windowTraits = vsg::WindowTraits::create(arguments);
+
     auto options = vsg::Options::create();
     options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
     options->sharedObjects = vsg::SharedObjects::create();
 
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "vsgbuilder";
-
     auto builder = vsg::Builder::create();
     builder->options = options;
-
-    // set up defaults and read command line arguments to override them
-    vsg::CommandLine arguments(&argc, argv);
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
 
     vsg::GeometryInfo geomInfo;
     geomInfo.dx.set(1.0f, 0.0f, 0.0f);
@@ -31,14 +28,7 @@ int main(int argc, char** argv)
 
     vsg::StateInfo stateInfo;
 
-    arguments.read("--screen", windowTraits->screenNum);
-    arguments.read("--display", windowTraits->display);
     auto numFrames = arguments.value(-1, "-f");
-    if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-    if (arguments.read("--IMMEDIATE")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
-    if (arguments.read("--double-buffer")) windowTraits->swapchainPreferences.imageCount = 2;
-    if (arguments.read("--triple-buffer")) windowTraits->swapchainPreferences.imageCount = 3; // default
     if (arguments.read("-t"))
     {
         windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
@@ -54,6 +44,7 @@ int main(int argc, char** argv)
     stateInfo.wireframe = arguments.read("--wireframe");
     stateInfo.lighting = !arguments.read("--flat");
     stateInfo.two_sided = arguments.read("--two-sided");
+    stateInfo.greyscale = arguments.read("--greyscale");
 
     vsg::vec4 specularColor;
     bool hasSpecularColor = arguments.read("--specular", specularColor);
@@ -145,14 +136,14 @@ int main(int argc, char** argv)
                 stateInfo.billboard = true;
 
                 float w = std::pow(float(numVertices), 0.33f) * 2.0f * vsg::length(geomInfo.dx);
-                float scaleDistance = w*3.0;
+                float scaleDistance = w * 3.0f;
                 auto positions = vsg::vec4Array::create(numVertices);
                 geomInfo.positions = positions;
                 for (auto& v : *(positions))
                 {
                     v.set(w * (float(std::rand()) / float(RAND_MAX) - 0.5f),
-                        w * (float(std::rand()) / float(RAND_MAX) - 0.5f),
-                        w * (float(std::rand()) / float(RAND_MAX) - 0.5f), scaleDistance);
+                          w * (float(std::rand()) / float(RAND_MAX) - 0.5f),
+                          w * (float(std::rand()) / float(RAND_MAX) - 0.5f), scaleDistance);
                 }
 
                 radius += (0.5 * sqrt(3.0) * w);
@@ -167,8 +158,8 @@ int main(int argc, char** argv)
                 for (auto& v : *(positions))
                 {
                     v.set(w * (float(std::rand()) / float(RAND_MAX) - 0.5f),
-                        w * (float(std::rand()) / float(RAND_MAX) - 0.5f),
-                        w * (float(std::rand()) / float(RAND_MAX) - 0.5f));
+                          w * (float(std::rand()) / float(RAND_MAX) - 0.5f),
+                          w * (float(std::rand()) / float(RAND_MAX) - 0.5f));
                 }
 
                 radius += (0.5 * sqrt(3.0) * w);
@@ -213,7 +204,6 @@ int main(int argc, char** argv)
             else
             {
                 scene->addChild(node);
-
             }
         }
 

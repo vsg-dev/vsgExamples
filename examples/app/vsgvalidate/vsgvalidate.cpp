@@ -27,6 +27,8 @@ int main(int argc, char** argv)
 {
     vsg::CommandLine arguments(&argc, argv);
 
+    if (arguments.read("--args")) std::cout << arguments << std::endl;
+
     bool debugLayer = true;
     auto apiDumpLayer = arguments.read({"--api", "-a"});
 
@@ -48,7 +50,7 @@ int main(int argc, char** argv)
         if (apiDumpLayer) requestedLayers.push_back("VK_LAYER_LUNARG_api_dump");
     }
 
-    vsg::Names validatedNames = vsg::validateInstancelayerNames(requestedLayers);
+    vsg::Names validatedNames = vsg::validateInstanceLayerNames(requestedLayers);
 
     auto instance = vsg::Instance::create(instanceExtensions, validatedNames, vulkanVersion);
     auto [physicalDevice, queueFamily] = instance->getPhysicalDeviceAndQueueFamily(VK_QUEUE_GRAPHICS_BIT);
@@ -65,7 +67,7 @@ int main(int argc, char** argv)
     deviceFeatures->get().samplerAnisotropy = VK_TRUE;
     deviceFeatures->get().geometryShader = enableGeometryShader;
 
-    auto device = vsg::Device::create(physicalDevice, queueSettings, validatedNames, deviceExtensions, deviceFeatures);
+    auto device = vsg::Device::create(physicalDevice, queueSettings, deviceExtensions, deviceFeatures);
     auto context = vsg::Context::create(device);
     context->commandPool = vsg::CommandPool::create(device, queueFamily);
     context->graphicsQueue = device->getQueue(queueFamily);
@@ -102,7 +104,8 @@ int main(int argc, char** argv)
 
         descriptorImage1->compile(*context);
         descriptorImage2->compile(*context);
-        context->record();
+
+        if (context->record()) context->waitForCompletion();
 
         vsg::info("End of test 1\n");
     }

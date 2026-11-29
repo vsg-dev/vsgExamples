@@ -28,7 +28,6 @@ vsg::ref_ptr<vsg::Camera> createCameraForScene(vsg::Node* scenegraph, int32_t x,
     return vsg::Camera::create(perspective, lookAt, viewportstate);
 }
 
-
 class InsertStateSwitch : public vsg::Visitor
 {
 public:
@@ -56,7 +55,7 @@ public:
 
         *alternative_pipeline = pipeline;
 
-        for(auto& pipelineState : alternative_pipeline->pipelineStates)
+        for (auto& pipelineState : alternative_pipeline->pipelineStates)
         {
             if (auto rasterizationState = pipelineState.cast<vsg::RasterizationState>())
             {
@@ -71,10 +70,10 @@ public:
 
     void apply(vsg::StateGroup& sg) override
     {
-        if (visited.count(&sg)>0) return;
+        if (visited.count(&sg) > 0) return;
         visited.insert(&sg);
 
-        for(auto& sc : sg.stateCommands)
+        for (auto& sc : sg.stateCommands)
         {
             if (auto bgp = sc->cast<vsg::BindGraphicsPipeline>())
             {
@@ -104,17 +103,13 @@ int main(int argc, char** argv)
     // set up defaults and read command line arguments to override them
     vsg::CommandLine arguments(&argc, argv);
 
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "Multiple Views";
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
+    auto windowTraits = vsg::WindowTraits::create(arguments);
 
     bool insertStateSwitch = !arguments.read("-n"); // no replacement of GraphicsPipeline, so assume loaded scene graph has required vsg::StateSwitch
     bool separateRenderGraph = arguments.read("-s");
     auto outputFilename = arguments.value<vsg::Path>("", "-o");
 
-    if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
+    auto numFrames = arguments.value(-1, "-f");
 
     auto options = vsg::Options::create();
     options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
@@ -125,13 +120,15 @@ int main(int argc, char** argv)
 #endif
 
     vsg::Path filename = "models/lz.vsgt";
-    if (argc>1) filename = arguments[1];
+    if (argc > 1) filename = arguments[1];
     auto scenegraph = vsg::read_cast<vsg::Node>(filename, options);
     if (!scenegraph)
     {
         std::cout << "Please specify a valid model on command line" << std::endl;
         return 1;
     }
+
+    if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
 
     vsg::Mask mask_1 = 0x1;
     vsg::Mask mask_2 = 0x2;
@@ -172,12 +169,12 @@ int main(int argc, char** argv)
     uint32_t height = window->extent2D().height;
 
     // create the vsg::RenderGraph and associated vsg::View
-    auto main_camera = createCameraForScene(scenegraph, 0, 0, width/2, height);
+    auto main_camera = createCameraForScene(scenegraph, 0, 0, width / 2, height);
     auto main_view = vsg::View::create(main_camera, scenegraph);
     main_view->mask = mask_1;
 
     // create a RenderGraph to add a secondary vsg::View on the top right part of the window.
-    auto secondary_camera = createCameraForScene(scenegraph, width/2, 0, width/2, height);
+    auto secondary_camera = createCameraForScene(scenegraph, width / 2, 0, width / 2, height);
     auto secondary_view = vsg::View::create(secondary_camera, scenegraph);
     secondary_view->mask = mask_2;
 
@@ -193,7 +190,7 @@ int main(int argc, char** argv)
         std::cout << "Using a RenderGraph per View" << std::endl;
         auto main_RenderGraph = vsg::RenderGraph::create(window, main_view);
         auto secondary_RenderGraph = vsg::RenderGraph::create(window, secondary_view);
-        secondary_RenderGraph->clearValues[0].color = {{0.2f, 0.2f, 0.2f, 1.0f}};
+        secondary_RenderGraph->clearValues[0].color = vsg::sRGB_to_linear(0.2f, 0.2f, 0.2f, 1.0f);
 
         auto commandGraph = vsg::CommandGraph::create(window);
         commandGraph->addChild(main_RenderGraph);
@@ -211,7 +208,7 @@ int main(int argc, char** argv)
         // clear the depth buffer before view2 gets rendered
 
         VkClearValue colorClearValue{};
-        colorClearValue.color = {{0.2f, 0.2f, 0.2f, 1.0f}};
+        colorClearValue.color = vsg::sRGB_to_linear(0.2f, 0.2f, 0.2f, 1.0f);
         VkClearAttachment color_attachment{VK_IMAGE_ASPECT_COLOR_BIT, 0, colorClearValue};
 
         VkClearValue depthClearValue{};
@@ -232,7 +229,7 @@ int main(int argc, char** argv)
     viewer->compile();
 
     // rendering main loop
-    while (viewer->advanceToNextFrame())
+    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
     {
         // pass any events into EventHandlers assigned to the Viewer
         viewer->handleEvents();

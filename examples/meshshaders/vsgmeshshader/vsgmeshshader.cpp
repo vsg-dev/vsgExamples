@@ -12,13 +12,8 @@ int main(int argc, char** argv)
         // set up defaults and read command line arguments to override them
         vsg::CommandLine arguments(&argc, argv);
 
-        auto windowTraits = vsg::WindowTraits::create();
-        windowTraits->windowTitle = "vsgmeshshader";
-        windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-        windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-        if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-        if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-        arguments.read("--screen", windowTraits->screenNum);
+        auto windowTraits = vsg::WindowTraits::create(arguments);
+
         auto type = arguments.value<int>(0, {"--type", "-t"});
         auto outputFilename = arguments.value<vsg::Path>("", "-o");
         bool barycentric = arguments.read({"--barycentric", "--bc"});
@@ -34,25 +29,27 @@ int main(int argc, char** argv)
         options->add(vsgXchange::all::create());
 #endif
 
+        options->readOptions(arguments);
+
         // create the viewer and assign window(s) to it
         auto viewer = vsg::Viewer::create();
 
         windowTraits->vulkanVersion = VK_API_VERSION_1_1;
-        windowTraits->deviceExtensionNames = { VK_EXT_MESH_SHADER_EXTENSION_NAME, VK_KHR_SPIRV_1_4_EXTENSION_NAME, VK_KHR_SHADER_FLOAT_CONTROLS_EXTENSION_NAME };
-        if(barycentric)
+        windowTraits->deviceExtensionNames = {VK_EXT_MESH_SHADER_EXTENSION_NAME, VK_KHR_SPIRV_1_4_EXTENSION_NAME, VK_KHR_SHADER_FLOAT_CONTROLS_EXTENSION_NAME};
+        if (barycentric)
             windowTraits->deviceExtensionNames.push_back(VK_KHR_FRAGMENT_SHADER_BARYCENTRIC_EXTENSION_NAME);
 
         // set up features
         auto features = windowTraits->deviceFeatures = vsg::DeviceFeatures::create();
 
         auto& meshFeatures = features->get<VkPhysicalDeviceMeshShaderFeaturesEXT, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MESH_SHADER_FEATURES_EXT>();
-        meshFeatures.meshShader = 1;
-        meshFeatures.taskShader = 1;
+        meshFeatures.meshShader = VK_TRUE;
+        meshFeatures.taskShader = VK_TRUE;
 
-        if(barycentric)
+        if (barycentric)
         {
             auto& barycentricFeatures = features->get<VkPhysicalDeviceFragmentShaderBarycentricFeaturesKHR, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FRAGMENT_SHADER_BARYCENTRIC_FEATURES_KHR>();
-            barycentricFeatures.fragmentShaderBarycentric = 1;
+            barycentricFeatures.fragmentShaderBarycentric = VK_TRUE;
         }
 
         auto window = vsg::Window::create(windowTraits);
@@ -60,6 +57,34 @@ int main(int argc, char** argv)
         {
             std::cout << "Could not create window." << std::endl;
             return 1;
+        }
+
+        if (size_t pd_num = 0; arguments.read("--select", pd_num))
+        {
+            // use the Window implementation to create the Instance and Surface
+            auto instance = window->getOrCreateInstance();
+            auto surface = window->getOrCreateSurface();
+
+            auto physicalDevices = instance->getPhysicalDevices();
+            if (physicalDevices.empty())
+            {
+                std::cout << "No physical devices reported." << std::endl;
+                return 0;
+            }
+
+            if (pd_num >= physicalDevices.size())
+            {
+                std::cout << "--select " << pd_num << ", exceeds physical devices available, maximum permitted value is " << physicalDevices.size() - 1 << std::endl;
+                return 0;
+            }
+
+            // create a vk/vsg::PhysicalDevice, prefer discrete GPU over integrated GPUs when they are available.
+            auto physicalDevice = physicalDevices[pd_num];
+            auto properties = physicalDevice->getProperties();
+
+            std::cout << "Selected vsg::PhysicalDevice " << physicalDevice << " " << properties.deviceName << " deviceType = " << properties.deviceType << std::endl;
+
+            window->setPhysicalDevice(physicalDevice);
         }
 
         viewer->addWindow(window);
@@ -84,6 +109,32 @@ int main(int argc, char** argv)
         std::cout << "mesh_properties.maxMeshOutputMemorySize = " << mesh_properties.maxMeshOutputMemorySize << std::endl;
         std::cout << "mesh_properties.maxMeshOutputVertices = " << mesh_properties.maxMeshOutputVertices << std::endl;
         std::cout << "mesh_properties.maxMeshOutputPrimitives = " << mesh_properties.maxMeshOutputPrimitives << std::endl;
+
+        std::cout << "mesh_properties.maxMeshWorkGroupSize = " << mesh_properties.maxMeshWorkGroupSize << std::endl;
+        std::cout << "mesh_properties.maxMeshOutputLayers = " << mesh_properties.maxMeshOutputLayers << std::endl;
+
+        auto supportedStages = [](VkShaderStageFlags flags) -> std::string
+        {
+            std::string s;
+            if (flags & VK_SHADER_STAGE_COMPUTE_BIT) s += "COMPUTE ";
+            if (flags & VK_SHADER_STAGE_VERTEX_BIT) s += "VERTEX ";
+            if (flags & VK_SHADER_STAGE_GEOMETRY_BIT) s += "GEOMETRY ";
+            if (flags & VK_SHADER_STAGE_TASK_BIT_EXT) s += "TASK ";
+            if (flags & VK_SHADER_STAGE_MESH_BIT_EXT) s += "MESH ";
+            if (flags & VK_SHADER_STAGE_FRAGMENT_BIT) s += "FRAGMENT ";
+            if (flags & VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT) s += "TESSELLATION_CONTROL ";
+            if (flags & VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT) s += "TESSELLATION_EVALUATION ";
+            return s;
+        };
+
+        auto subgroup_properties = window->getOrCreatePhysicalDevice()->getProperties<VkPhysicalDeviceSubgroupProperties, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES>();
+        std::cout << "subgroup_properties.subgroupSize = " << subgroup_properties.subgroupSize << std::endl;
+        std::cout << "subgroup_properties.supportedStages = " << supportedStages(subgroup_properties.supportedStages) << std::endl;
+        std::cout << "subgroup_properties.supportedOperations = " << subgroup_properties.supportedOperations << std::endl;
+        std::cout << "subgroup_properties.quadOperationsInAllStages = " << subgroup_properties.quadOperationsInAllStages << std::endl;
+
+
+
 
         auto meshShaderPath = "shaders/meshshader.mesh";
         auto fragShaderPath = barycentric ? "shaders/barycentric.frag" : "shaders/meshshader.frag";
@@ -151,7 +202,6 @@ int main(int argc, char** argv)
             vsg::write(scenegraph, outputFilename);
             return 1;
         }
-
 
         auto perspective = vsg::Perspective::create(60.0, static_cast<double>(window->extent2D().width) / static_cast<double>(window->extent2D().height), 0.001, 10.0);
         auto lookAt = vsg::LookAt::create(vsg::dvec3(0.0, 2.0, -5.0), vsg::dvec3(0.0, 0.0, 0.0), vsg::dvec3(0.0, 0.0, 1.0));

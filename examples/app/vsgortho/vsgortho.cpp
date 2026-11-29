@@ -1,5 +1,9 @@
 #include <vsg/all.h>
 
+#ifdef vsgXchange_FOUND
+#    include <vsgXchange/all.h>
+#endif
+
 #include <algorithm>
 #include <chrono>
 #include <iostream>
@@ -8,15 +12,11 @@
 int main(int argc, char** argv)
 {
     // set up defaults and read command line arguments to override them
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "vsgortho - Orthographic Projection Matrix";
+    vsg::CommandLine arguments(&argc, argv);
 
     // set up defaults and read command line arguments to override them
-    vsg::CommandLine arguments(&argc, argv);
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
+    auto windowTraits = vsg::WindowTraits::create(arguments);
+    windowTraits->windowTitle = "vsgortho - Orthographic Projection Matrix";
 
     if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
 
@@ -26,9 +26,17 @@ int main(int argc, char** argv)
         return 1;
     }
 
+    auto numFrames = arguments.value(-1, "-f");
+
     auto options = vsg::Options::create();
     options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
     options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
+
+#ifdef vsgXchange_all
+    // add vsgXchange's support for reading and writing 3rd party file formats
+    options->add(vsgXchange::all::create());
+#endif
+
     vsg::Path filename = arguments[1];
 
     auto vsg_scene = vsg::read_cast<vsg::Node>(filename, options);
@@ -88,7 +96,7 @@ int main(int argc, char** argv)
     viewer->compile();
 
     // rendering main loop
-    while (viewer->advanceToNextFrame())
+    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
     {
         // pass any events into EventHandlers assigned to the Viewer
         viewer->handleEvents();
