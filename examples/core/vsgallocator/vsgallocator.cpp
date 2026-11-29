@@ -28,14 +28,14 @@ public:
 
     void* allocate(std::size_t size, vsg::AllocatorAffinity) override
     {
-        return operator new (size); //, std::align_val_t{default_alignment});
+        return operator new(size); //, std::align_val_t{default_alignment});
     }
 
     bool deallocate(void* ptr, std::size_t size) override
     {
         if (nestedAllocator && nestedAllocator->deallocate(ptr, size)) return true;
 
-        operator delete (ptr);//, std::align_val_t{default_alignment});
+        operator delete(ptr); //, std::align_val_t{default_alignment});
         return true;
     }
 
@@ -45,7 +45,6 @@ public:
     size_t totalMemorySize() const override { return 0; }
     void setBlockSize(vsg::AllocatorAffinity, size_t) {}
 };
-
 
 struct SceneStatistics : public vsg::Inherit<vsg::ConstVisitor, SceneStatistics>
 {
@@ -69,11 +68,15 @@ int main(int argc, char** argv)
     vsg::CommandLine arguments(&argc, argv);
 
     // Allocaotor related command line settings
+    if (size_t alignment; arguments.read("--alignment", alignment)) vsg::Allocator::instance().reset(new vsg::IntrusiveAllocator(std::move(vsg::Allocator::instance()), alignment));
     if (arguments.read("--std")) vsg::Allocator::instance().reset(new StdAllocator(std::move(vsg::Allocator::instance())));
     if (int type; arguments.read("--allocator", type)) vsg::Allocator::instance()->allocatorType = vsg::AllocatorType(type);
     if (size_t objectsBlockSize; arguments.read("--objects", objectsBlockSize)) vsg::Allocator::instance()->setBlockSize(vsg::ALLOCATOR_AFFINITY_OBJECTS, objectsBlockSize);
     if (size_t nodesBlockSize; arguments.read("--nodes", nodesBlockSize)) vsg::Allocator::instance()->setBlockSize(vsg::ALLOCATOR_AFFINITY_NODES, nodesBlockSize);
     if (size_t dataBlockSize; arguments.read("--data", dataBlockSize)) vsg::Allocator::instance()->setBlockSize(vsg::ALLOCATOR_AFFINITY_DATA, dataBlockSize);
+
+    bool validateAllocator = arguments.read("--validate");
+    auto intrusiveAllocator = dynamic_cast<vsg::IntrusiveAllocator*>(&(*vsg::Allocator::instance()));
 
     double loadDuration = 0.0;
     double frameRate = 0.0;
@@ -81,6 +84,8 @@ int main(int argc, char** argv)
 
     try
     {
+        auto windowTraits = vsg::WindowTraits::create(arguments);
+
         // set up vsg::Options to pass in filepaths, ReaderWriters and other IO related options to use when reading and writing files.
         auto options = vsg::Options::create();
         options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
@@ -91,12 +96,7 @@ int main(int argc, char** argv)
         options->add(vsgXchange::all::create());
 #endif
 
-        arguments.read(options);
-
-        auto windowTraits = vsg::WindowTraits::create();
-        windowTraits->windowTitle = "vsgallocator";
-        windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-        windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
+        options->readOptions(arguments);
 
         if (arguments.read("--so"))
         {
@@ -104,12 +104,6 @@ int main(int argc, char** argv)
             std::cout << "Assigned vsg::SharedObjects " << options->sharedObjects << std::endl;
         }
 
-        if (arguments.read("--double-buffer")) windowTraits->swapchainPreferences.imageCount = 2;
-        if (arguments.read("--triple-buffer")) windowTraits->swapchainPreferences.imageCount = 3; // default
-        if (arguments.read("--IMMEDIATE")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
-        if (arguments.read("--FIFO")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_FIFO_KHR;
-        if (arguments.read("--FIFO_RELAXED")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_FIFO_RELAXED_KHR;
-        if (arguments.read("--MAILBOX")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_MAILBOX_KHR;
         if (arguments.read({"-t", "--test"}))
         {
             windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
@@ -121,15 +115,7 @@ int main(int argc, char** argv)
             windowTraits->width = 192, windowTraits->height = 108;
             windowTraits->decoration = false;
         }
-        if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-        if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-        if (arguments.read({"--no-frame", "--nf"})) windowTraits->decoration = false;
-        if (arguments.read("--or")) windowTraits->overrideRedirect = true;
-        if (arguments.read("--d32")) windowTraits->depthFormat = VK_FORMAT_D32_SFLOAT;
-        arguments.read("--screen", windowTraits->screenNum);
-        arguments.read("--display", windowTraits->display);
-        arguments.read("--samples", windowTraits->samples);
-        bool reportAtEndOfAllFrames = arguments.read("--report");
+
         auto numFrames = arguments.value(-1, "-f");
         auto pathFilename = arguments.value<vsg::Path>("", "-p");
         auto loadLevels = arguments.value(0, "--load-levels");
@@ -254,7 +240,7 @@ int main(int argc, char** argv)
 
             if (pathFilename)
             {
-                auto cameraAnimation = vsg::CameraAnimation::create(camera, pathFilename, options);
+                auto cameraAnimation = vsg::CameraAnimationHandler::create(camera, pathFilename, options);
                 viewer->addEventHandler(cameraAnimation);
                 if (cameraAnimation->animation) cameraAnimation->play();
             }
@@ -302,9 +288,12 @@ int main(int argc, char** argv)
 
                 viewer->present();
 
-                if (reportAtEndOfAllFrames)
+                if (validateAllocator && intrusiveAllocator)
                 {
-                    vsg::Allocator::instance()->report(std::cout);
+                    if (!intrusiveAllocator->validate())
+                    {
+                        vsg::warn("intrusiveAllocator->validate() failed test, frameCount = ", viewer->getFrameStamp()->frameCount);
+                    }
                 }
             }
 

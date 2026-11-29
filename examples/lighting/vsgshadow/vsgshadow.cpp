@@ -175,33 +175,25 @@ vsg::ref_ptr<vsg::Node> createLargeTestScene(const ModelSettings& settings)
 int main(int argc, char** argv)
 {
     // set up defaults and read command line arguments to override them
+    vsg::CommandLine arguments(&argc, argv);
+
+    auto windowTraits = vsg::WindowTraits::create(arguments);
+
+    // set up defaults and read command line arguments to override them
     auto options = vsg::Options::create();
-    options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
     options->sharedObjects = vsg::SharedObjects::create();
+    options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
+    options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
 
 #ifdef vsgXchange_all
     // add vsgXchange's support for reading and writing 3rd party file formats
     options->add(vsgXchange::all::create());
 #endif
 
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "vsgshadows";
-
-    // set up defaults and read command line arguments to override them
-    vsg::CommandLine arguments(&argc, argv);
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    windowTraits->synchronizationLayer = arguments.read("--sync");
+    options->readOptions(arguments);
 
     bool reportAverageFrameRate = arguments.read("--fps");
-    arguments.read("--screen", windowTraits->screenNum);
-    arguments.read("--display", windowTraits->display);
     auto numFrames = arguments.value(-1, "-f");
-    if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-    if (arguments.read("--IMMEDIATE")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
-    if (arguments.read("--d32")) windowTraits->depthFormat = VK_FORMAT_D32_SFLOAT;
-    arguments.read("--samples", windowTraits->samples);
     if (arguments.read({"-t", "--test"}))
     {
         windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
@@ -215,6 +207,8 @@ int main(int argc, char** argv)
         windowTraits->decoration = false;
         reportAverageFrameRate = true;
     }
+
+    auto maxPagedLOD = arguments.value(0, "--maxPagedLOD");
 
     const double invalid_time = std::numeric_limits<double>::max();
     auto duration = arguments.value(invalid_time, "--duration");
@@ -253,9 +247,10 @@ int main(int argc, char** argv)
     }
 #endif
 
-    double maxShadowDistance = arguments.value<double>(1e8, "--sd");
-    double shadowMapBias = arguments.value<double>(0.005, "--sb");
+    auto shadowMapBias = vsg::ShadowMapBiasValue::create();
+    arguments.read("--sb", shadowMapBias->value());
     double lambda = arguments.value<double>(0.5, "--lambda");
+    double maxShadowDistance = arguments.value<double>(1e8, "--sd");
     double nearFarRatio = arguments.value<double>(0.001, "--nf");
 
     bool depthClamp = arguments.read({"--dc", "--depthClamp"});
@@ -337,7 +332,7 @@ int main(int argc, char** argv)
         shaderHints->defines.insert("SHADOWMAP_DEBUG");
     }
 
-    if (arguments.read({"-c", "--custom"}) || depthClamp || !shaderHints->defines.empty() || shadowSampleCount != 16)
+    if (arguments.read({"-c", "--custom"}) || depthClamp /*|| !shaderHints->defines.empty() || shadowSampleCount != 16*/)
     {
         // customize the phong ShaderSet
         auto phong_vertexShader = vsg::read_cast<vsg::ShaderStage>("shaders/standard.vert", options);
@@ -538,7 +533,7 @@ int main(int argc, char** argv)
         directionalLight = vsg::DirectionalLight::create();
         directionalLight->name = "directional";
         directionalLight->color.set(1.0f, 1.0f, 1.0f);
-        directionalLight->intensity = 0.9f;
+        directionalLight->intensity = 0.95f;
         directionalLight->direction = direction;
         directionalLight->angleSubtended = angleSubtended;
         directionalLight->shadowSettings = shadowSettings;
@@ -552,7 +547,7 @@ int main(int argc, char** argv)
         ambientLight = vsg::AmbientLight::create();
         ambientLight->name = "ambient";
         ambientLight->color.set(1.0f, 1.0f, 1.0f);
-        ambientLight->intensity = 0.2f;
+        ambientLight->intensity = 0.05f;
         group->addChild(ambientLight);
     }
 
@@ -564,7 +559,7 @@ int main(int argc, char** argv)
         auto directionalLight2 = vsg::DirectionalLight::create();
         directionalLight2->name = "2nd directional";
         directionalLight2->color.set(1.0f, 1.0f, 0.0f);
-        directionalLight2->intensity = 0.7f;
+        directionalLight2->intensity = 0.95f;
         directionalLight2->direction = vsg::normalize(vsg::dvec3(0.9, 1.0, -1.0));
         directionalLight2->angleSubtended = angleSubtended;
         directionalLight2->shadowSettings = shadowSettings;
@@ -636,12 +631,14 @@ int main(int argc, char** argv)
     view->viewDependentState->lambda = lambda;
     if (overrideShadowSettings) view->viewDependentState->shadowSettingsOverride[{}] = vsg::HardShadows::create(1);
 
+    vsg::info("view->viewDependentState->shadowMapBias = ", view->viewDependentState->shadowMapBias->value());
+
     view->addChild(scene);
 
     // add close handler to respond the close window button and pressing escape
     viewer->addEventHandler(vsg::CloseHandler::create(viewer));
 
-    auto cameraAnimation = vsg::CameraAnimation::create(camera, pathFilename, options);
+    auto cameraAnimation = vsg::CameraAnimationHandler::create(camera, pathFilename, options);
     viewer->addEventHandler(cameraAnimation);
     if (cameraAnimation->animation)
     {
@@ -659,6 +656,15 @@ int main(int argc, char** argv)
 
     viewer->compile(resourceHints);
 
+    if (maxPagedLOD > 0)
+    {
+        // set targetMaxNumPagedLODWithHighResSubgraphs after Viewer::compile() as it will assign any DatabasePager if required.
+        for (auto& task : viewer->recordAndSubmitTasks)
+        {
+            if (task->databasePager) task->databasePager->targetMaxNumPagedLODWithHighResSubgraphs = maxPagedLOD;
+        }
+    }
+
     auto startTime = vsg::clock::now();
     double numFramesCompleted = 0.0;
 
@@ -667,6 +673,7 @@ int main(int argc, char** argv)
     {
         // pass any events into EventHandlers assigned to the Viewer
         viewer->handleEvents();
+
         viewer->update();
 
         viewer->recordAndSubmit();

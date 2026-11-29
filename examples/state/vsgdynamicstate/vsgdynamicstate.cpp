@@ -33,6 +33,8 @@ int main(int argc, char** argv)
     // set up defaults and read command line arguments to override them
     vsg::CommandLine arguments(&argc, argv);
 
+    auto windowTraits = vsg::WindowTraits::create(arguments);
+
     auto options = vsg::Options::create();
     options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
     options->sharedObjects = vsg::SharedObjects::create();
@@ -42,14 +44,13 @@ int main(int argc, char** argv)
     options->add(vsgXchange::all::create());
 #endif
 
+    auto numFrames = arguments.value(-1, "-f");
+
     // enable wireframe and line width setting.
     auto deviceFeatures = vsg::DeviceFeatures::create();
     deviceFeatures->get().fillModeNonSolid = VK_TRUE;
     deviceFeatures->get().wideLines = VK_TRUE;
 
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
     windowTraits->deviceFeatures = deviceFeatures;
 
     arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height);
@@ -250,8 +251,6 @@ int main(int argc, char** argv)
     scenegraph->addChild(transform);
 #endif
 
-    if (sharedObjects) sharedObjects->report(std::cout);
-
     // create the viewer and assign window(s) to it
     auto viewer = vsg::Viewer::create();
 
@@ -319,7 +318,7 @@ int main(int argc, char** argv)
     viewer->compile();
 
     // main frame loop
-    while (viewer->advanceToNextFrame())
+    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
     {
         // pass any events into EventHandlers assigned to the Viewer
         viewer->handleEvents();

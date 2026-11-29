@@ -212,32 +212,9 @@ vsg::ref_ptr<vsg::Animation> createAnimationPath(vsg::ref_ptr<vsg::MatrixTransfo
 int main(int argc, char** argv)
 {
     // set up defaults and read command line arguments to override them
-    auto options = vsg::Options::create();
-    options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
-    options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
-    options->sharedObjects = vsg::SharedObjects::create();
-
-#ifdef vsgXchange_all
-    // add vsgXchange's support for reading and writing 3rd party file formats
-    options->add(vsgXchange::all::create());
-#endif
-
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "vsgtextureprojection";
-
-    // set up defaults and read command line arguments to override them
     vsg::CommandLine arguments(&argc, argv);
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
 
-    arguments.read("--screen", windowTraits->screenNum);
-    arguments.read("--display", windowTraits->display);
-    auto numFrames = arguments.value(-1, "-f");
-    if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-    if (arguments.read("--IMMEDIATE")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
-    if (arguments.read("--d32")) windowTraits->depthFormat = VK_FORMAT_D32_SFLOAT;
-    arguments.read("--samples", windowTraits->samples);
+    auto windowTraits = vsg::WindowTraits::create(arguments);
     if (arguments.read({"-t", "--test"}))
     {
         windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
@@ -250,10 +227,23 @@ int main(int argc, char** argv)
         windowTraits->decoration = false;
     }
 
-    double maxShadowDistance = arguments.value<double>(2000.0, "--sd");
-    double shadowMapBias = arguments.value<double>(0.005, "--sb");
+    // set up defaults and read command line arguments to override them
+    auto options = vsg::Options::create();
+    options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
+    options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
+    options->sharedObjects = vsg::SharedObjects::create();
+
+#ifdef vsgXchange_all
+    // add vsgXchange's support for reading and writing 3rd party file formats
+    options->add(vsgXchange::all::create());
+#endif
+
+    auto numFrames = arguments.value(-1, "-f");
+    auto shadowMapBias = vsg::ShadowMapBiasValue::create();
+    arguments.read("--sb", shadowMapBias->value());
+    double maxShadowDistance = arguments.value<double>(1e8, "--sd");
     double lambda = arguments.value<double>(0.5, "--lambda");
-    double nearFarRatio = arguments.value<double>(0.001, "--nf");
+    auto nearFarRatio = arguments.value<double>(0.001, "--nf");
 
     auto deviceFeatures = windowTraits->deviceFeatures = vsg::DeviceFeatures::create();
     deviceFeatures->get().samplerAnisotropy = VK_TRUE;
@@ -344,7 +334,8 @@ int main(int argc, char** argv)
         vsg::Path filename = argv[i];
         if (auto data = vsg::read_cast<vsg::Data>(filename, options))
         {
-            if (data->properties.format == VK_FORMAT_R8G8B8A8_UNORM)
+            data->properties.format = vsg::uNorm_to_sRGB(data->properties.format);
+            if (data->properties.format == VK_FORMAT_R8G8B8A8_SRGB)
             {
                 if (!firstImage)
                 {
@@ -364,7 +355,7 @@ int main(int argc, char** argv)
             }
             else
             {
-                std::cout << "Image file : " << filename << " loaded, but does not match required VK_FORMAT_R8G8B8A8_UNORM format." << std::endl;
+                std::cout << "Image file : " << filename << " loaded, but does not match required VK_FORMAT_R8G8B8A8_SRGB format." << std::endl;
             }
         }
         else
@@ -456,7 +447,7 @@ int main(int argc, char** argv)
     auto texgenMatrices = vsg::mat4Array::create(depth);
     texgenMatrices->properties.dataVariance = vsg::DYNAMIC_DATA;
 
-    auto texture2DArray = vsg::ubvec4Array3D::create(firstImage->width(), firstImage->height(), depth, vsg::ubvec4(255, 255, 255, 255), vsg::Data::Properties{VK_FORMAT_R8G8B8A8_UNORM});
+    auto texture2DArray = vsg::ubvec4Array3D::create(firstImage->width(), firstImage->height(), depth, vsg::ubvec4(255, 255, 255, 255), vsg::Data::Properties{VK_FORMAT_R8G8B8A8_SRGB});
     texture2DArray->properties.imageViewType = VK_IMAGE_VIEW_TYPE_2D_ARRAY;
 
     texgenDescritor->bufferInfoList.push_back(vsg::BufferInfo::create(texgenMatrices));
@@ -562,7 +553,7 @@ int main(int argc, char** argv)
         auto directionalLight = vsg::DirectionalLight::create();
         directionalLight->name = "directional";
         directionalLight->color.set(1.0, 1.0, 1.0);
-        directionalLight->intensity = 0.9f;
+        directionalLight->intensity = 0.98f;
         directionalLight->direction = direction;
         if (numShadowMapsPerLight > 0)
         {
@@ -573,7 +564,7 @@ int main(int argc, char** argv)
         auto ambientLight = vsg::AmbientLight::create();
         ambientLight->name = "ambient";
         ambientLight->color.set(1.0, 1.0, 1.0);
-        ambientLight->intensity = 0.2f;
+        ambientLight->intensity = 0.02f;
         group->addChild(ambientLight);
     }
 
@@ -624,7 +615,7 @@ int main(int argc, char** argv)
 
     if (pathFilename)
     {
-        auto cameraAnimation = vsg::CameraAnimation::create(camera, pathFilename, options);
+        auto cameraAnimation = vsg::CameraAnimationHandler::create(camera, pathFilename, options);
         viewer->addEventHandler(cameraAnimation);
         if (cameraAnimation->animation) cameraAnimation->play();
     }
