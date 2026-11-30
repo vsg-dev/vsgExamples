@@ -113,8 +113,7 @@ int main(int argc, char** argv)
         std::cout << "mesh_properties.maxMeshWorkGroupSize = " << mesh_properties.maxMeshWorkGroupSize << std::endl;
         std::cout << "mesh_properties.maxMeshOutputLayers = " << mesh_properties.maxMeshOutputLayers << std::endl;
 
-        auto supportedStages = [](VkShaderStageFlags flags) -> std::string
-        {
+        auto supportedStages = [](VkShaderStageFlags flags) -> std::string {
             std::string s;
             if (flags & VK_SHADER_STAGE_COMPUTE_BIT) s += "COMPUTE ";
             if (flags & VK_SHADER_STAGE_VERTEX_BIT) s += "VERTEX ";
@@ -132,9 +131,6 @@ int main(int argc, char** argv)
         std::cout << "subgroup_properties.supportedStages = " << supportedStages(subgroup_properties.supportedStages) << std::endl;
         std::cout << "subgroup_properties.supportedOperations = " << subgroup_properties.supportedOperations << std::endl;
         std::cout << "subgroup_properties.quadOperationsInAllStages = " << subgroup_properties.quadOperationsInAllStages << std::endl;
-
-
-
 
         auto meshShaderPath = "shaders/meshshader.mesh";
         auto fragShaderPath = barycentric ? "shaders/barycentric.frag" : "shaders/meshshader.frag";

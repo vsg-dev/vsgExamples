@@ -77,7 +77,7 @@ int main(int argc, char** argv)
 
         viewer->compile();
 
-        std::cout << "samples = " << window->framebufferSamples() 
+        std::cout << "samples = " << window->framebufferSamples()
                   << ", dynamic positions = " << dynamicPositions << ", dynamic light = " << dynamicLight << std::endl;
 
         while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))

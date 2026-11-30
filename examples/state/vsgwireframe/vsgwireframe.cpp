@@ -31,7 +31,7 @@ namespace custom
 
         return shaderSet;
     }
-}
+} // namespace custom
 
 int main(int argc, char** argv)
 {

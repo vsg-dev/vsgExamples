@@ -20,19 +20,16 @@ vsg::ref_ptr<vsg::Node> createTexturedQuad(const vsg::vec3& position, const vsg:
         {position,
          position + vsg::vec3(extents.x, 0.0f, 0.0f),
          position + vsg::vec3(extents.x, 0.0f, extents.y),
-         position + vsg::vec3(0.0f, 0.0f, extents.y)
-        });
+         position + vsg::vec3(0.0f, 0.0f, extents.y)});
 
     auto normals = vsg::vec3Array::create(
-        {{0.0f, -1.0f, 0.0f}
-        });
+        {{0.0f, -1.0f, 0.0f}});
 
     auto texcoords = vsg::vec2Array::create(
         {{0.0f, 1.0f},
          {1.0f, 1.0f},
          {1.0f, 0.0f},
-         {0.0f, 0.0f}
-        });
+         {0.0f, 0.0f}});
 
     auto colors = vsg::vec4Value::create(vsg::vec4{1.0f, 1.0f, 1.0f, 1.0f});
 
@@ -137,10 +134,9 @@ int main(int argc, char** argv)
     auto physicalDevice = window->getOrCreatePhysicalDevice();
     if (!physicalDevice)
     {
-        std::cout<<"No vkPhyscialDevice available."<<std::endl;
+        std::cout << "No vkPhyscialDevice available." << std::endl;
         return 1;
     }
-
 
     uint32_t format_low = VK_FORMAT_UNDEFINED, format_high = VK_FORMAT_UNDEFINED;
     if (arguments.read("--formats", format_low, format_high))
@@ -150,43 +146,42 @@ int main(int argc, char** argv)
         VkImageUsageFlags usage = VK_IMAGE_USAGE_SAMPLED_BIT;
         VkImageCreateFlags flags = 0;
 
-        for(uint32_t format = format_low; format <= format_high; format += 1)
+        for (uint32_t format = format_low; format <= format_high; format += 1)
         {
             VkImageFormatProperties imageFormatProperties;
             VkResult result = vkGetPhysicalDeviceImageFormatProperties(*physicalDevice, VkFormat(format), type, tiling, usage, flags, &imageFormatProperties);
             if (result == VK_ERROR_FORMAT_NOT_SUPPORTED)
             {
-                std::cout<<"image format "<<format<<" not supported."<<std::endl;
+                std::cout << "image format " << format << " not supported." << std::endl;
             }
             else
             {
-                std::cout<<"image format "<<format<<" supported."<<std::endl;
+                std::cout << "image format " << format << " supported." << std::endl;
             }
         }
     }
 
     std::map<vsg::Path, vsg::ref_ptr<vsg::Data>> images;
-    for(auto i = 1; i < argc; ++i)
+    for (auto i = 1; i < argc; ++i)
     {
         vsg::Path filename = arguments[i];
-        if (auto image = vsg::read_cast<vsg::Data>(filename, options)) images[filename] = image;
-        else std::cout<<"Unable to load "<<filename<<std::endl;
+        if (auto image = vsg::read_cast<vsg::Data>(filename, options))
+            images[filename] = image;
+        else
+            std::cout << "Unable to load " << filename << std::endl;
     }
 
     // if nothing loaded
     if (images.empty()) return 1;
 
-
-    std::cout<<"Loading "<<images.size()<<" images."<<std::endl;
+    std::cout << "Loading " << images.size() << " images." << std::endl;
 
     auto scenegraph = vsg::Group::create();
     vsg::vec3 position(0.0f, 0.0f, 0.0f);
     vsg::vec2 delta(16.0f, 16.0f);
-    vsg::vec2 textExtents(delta.x*0.5f, delta.y*0.5f);
+    vsg::vec2 textExtents(delta.x * 0.5f, delta.y * 0.5f);
 
-
-    auto formatSupported = [&](VkFormat format) -> bool
-    {
+    auto formatSupported = [&](VkFormat format) -> bool {
         if (VK_FORMAT_R8G8B8_UNORM <= format && format <= VK_FORMAT_B8G8R8_SRGB)
         {
             // RGB formats are converted to RGBA automatically by the VSG when transferring images
@@ -203,11 +198,11 @@ int main(int argc, char** argv)
         }
     };
 
-    for(auto& [filename, image] : images)
+    for (auto& [filename, image] : images)
     {
         if (!formatSupported(image->properties.format))
         {
-            std::cout<<filename<<" : Image format "<<image->properties.format<<" not supported by Vulkan driver/hardware."<<std::endl;
+            std::cout << filename << " : Image format " << image->properties.format << " not supported by Vulkan driver/hardware." << std::endl;
             continue;
         }
 
@@ -216,9 +211,9 @@ int main(int argc, char** argv)
             image->properties.imageViewType = VK_IMAGE_VIEW_TYPE_2D;
         }
 
-        if (image->depth()>1 /*image->properties.imageViewType != VK_IMAGE_VIEW_TYPE_2D*/)
+        if (image->depth() > 1 /*image->properties.imageViewType != VK_IMAGE_VIEW_TYPE_2D*/)
         {
-            std::cout<<"image "<<filename<<" is a texture array, cubemap or 3d texture, can't render for now, dimensions = {"<<image->width()<<", "<<image->height()<<", "<<image->depth()<<"}"<<std::endl;
+            std::cout << "image " << filename << " is a texture array, cubemap or 3d texture, can't render for now, dimensions = {" << image->width() << ", " << image->height() << ", " << image->depth() << "}" << std::endl;
         }
         else
         {
@@ -249,7 +244,7 @@ int main(int argc, char** argv)
             // create an image for each mipmap level.
             if (image->properties.mipLevels > 1)
             {
-                for(uint8_t level = 0; level < image->properties.mipLevels; ++level)
+                for (uint8_t level = 0; level < image->properties.mipLevels; ++level)
                 {
                     auto sampler = vsg::Sampler::create();
                     sampler->addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
@@ -268,7 +263,7 @@ int main(int argc, char** argv)
                             if (mipmapLayout)
                             {
                                 auto& mipmapExtents = mipmapLayout->at(level);
-                                scenegraph->addChild(createText(position - vsg::vec3(0.0f, 0.0f, textExtents[1]*2.0f), textExtents, vsg::make_string(mipmapExtents), options));
+                                scenegraph->addChild(createText(position - vsg::vec3(0.0f, 0.0f, textExtents[1] * 2.0f), textExtents, vsg::make_string(mipmapExtents), options));
                             }
                         }
 
@@ -284,7 +279,7 @@ int main(int argc, char** argv)
 
     if (scenegraph->children.empty())
     {
-        std::cout<<"No images loaded to render, please specify an image filename on command line."<<std::endl;
+        std::cout << "No images loaded to render, please specify an image filename on command line." << std::endl;
         return 0;
     }
 

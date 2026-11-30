@@ -12,7 +12,7 @@
 size_t traverseChildren(const vsg::Group* group)
 {
     size_t count = group->children.size();
-    for(auto& child : group->children)
+    for (auto& child : group->children)
     {
         if (auto child_group = child.cast<vsg::Group>()) count += traverseChildren(child_group);
     }
@@ -30,7 +30,7 @@ int main(int argc, char** argv)
     if (arguments.read({"--redirect-std", "-r"})) vsg::Logger::instance()->redirect_std();
 
     // set up vsg::Options to pass in filepaths, ReaderWriters and other IO related options to use when reading and writing files.
-        auto options = vsg::Options::create();
+    auto options = vsg::Options::create();
     options->sharedObjects = vsg::SharedObjects::create();
     options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
     options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
@@ -71,35 +71,38 @@ int main(int argc, char** argv)
 
     if (root->children.empty())
     {
-        for(size_t i = 0; i<1000; ++i)
+        for (size_t i = 0; i < 1000; ++i)
         {
-            if (i%3==0) root->addChild(vsg::Node::create());
-            else if (i%3==1) root->addChild(vsg::VertexDraw::create());
-            else if (i%3==2) root->addChild(vsg::Geometry::create());
+            if (i % 3 == 0)
+                root->addChild(vsg::Node::create());
+            else if (i % 3 == 1)
+                root->addChild(vsg::VertexDraw::create());
+            else if (i % 3 == 2)
+                root->addChild(vsg::Geometry::create());
         }
     }
 
     if (VSG_USE_dynamic_cast)
     {
-        std::cout<<"Using dynamic_cast<> based RTTI vsg::Object::cast<> implementation."<<std::endl;
+        std::cout << "Using dynamic_cast<> based RTTI vsg::Object::cast<> implementation." << std::endl;
     }
     else
     {
-        std::cout<<"Using typeid() based RTTI vsg::Object::cast<> implementation - faster than using dynamic_cast<>."<<std::endl;
+        std::cout << "Using typeid() based RTTI vsg::Object::cast<> implementation - faster than using dynamic_cast<>." << std::endl;
     }
 
     auto startTime = vsg::clock::now();
 
     size_t count = 0;
 
-    for(size_t i=0; i<iterationCount; ++i)
+    for (size_t i = 0; i < iterationCount; ++i)
     {
         count += (1 + traverseChildren(root));
     }
 
     auto time = std::chrono::duration<float, std::chrono::seconds::period>(vsg::clock::now() - startTime).count();
-    std::cout << "Time " << time*1000.0 << "ms" << " count = " << count << std::endl;
-    std::cout << "Cast and traverse per second " << static_cast<size_t>((static_cast<double>(count)/time))<< std::endl;
+    std::cout << "Time " << time * 1000.0 << "ms" << " count = " << count << std::endl;
+    std::cout << "Cast and traverse per second " << static_cast<size_t>((static_cast<double>(count) / time)) << std::endl;
 
     // clean up done automatically thanks to ref_ptr<>
     return 0;

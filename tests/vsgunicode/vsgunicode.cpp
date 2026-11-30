@@ -22,7 +22,7 @@ bool test(const std::basic_string<C1>& input, const std::basic_string<C2>& expec
     {
         std::cout << expectedOutput;
     }
-    #if defined(__cpp_char8_t)
+#if defined(__cpp_char8_t)
     else if constexpr (std::is_same_v<C1, char8_t>)
     {
         std::cout << std::string(input.begin(), input.end());
@@ -31,7 +31,7 @@ bool test(const std::basic_string<C1>& input, const std::basic_string<C2>& expec
     {
         std::cout << std::string(expectedOutput.begin(), expectedOutput.end());
     }
-    #endif
+#endif
     std::cout << (pass ? " matches" : " does not match") << std::endl;
     return pass;
 }
