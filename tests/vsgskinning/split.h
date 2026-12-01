@@ -133,7 +133,7 @@ inline std::vector<std::string> splitGLB(const std::string& file)
     {
         auto splitRoot = root;
 
-        // nodes that place the meshes and joints, the animation of the others isn't needed
+        // nodes that place the meshes, joints and lights, the animation of the others isn't needed
         std::set<int> usedNodes;
         auto use = [&](int node) {
             for (; node >= 0; node = parents[node]) usedNodes.insert(node);
@@ -152,6 +152,12 @@ inline std::vector<std::string> splitGLB(const std::string& file)
             {
                 node.erase("\"mesh\"");
                 node.erase("\"skin\"");
+
+                // the lights stay in the first file only
+                if (!files.empty())
+                    node.erase("\"extensions\"");
+                else if (node.count("\"extensions\""))
+                    use(static_cast<int>(i));
             }
             splitNodes.push_back(json::write(node));
         }
