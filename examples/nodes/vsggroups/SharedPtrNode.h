@@ -51,7 +51,8 @@ namespace experimental
         SharedPtrGroup() {}
         SharedPtrGroup(size_t size) :
             _children(size, nullptr)
-        {}
+        {
+        }
 
         virtual void accept(SharedPtrVisitor& spv);
         virtual void traverse(SharedPtrVisitor& spv);

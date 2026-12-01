@@ -20,7 +20,7 @@
 template<typename T>
 T random_in_range(T min, T max)
 {
-    return min + static_cast<T>(std::rand()) / static_cast<T>(RAND_MAX) * (max-min);
+    return min + static_cast<T>(std::rand()) / static_cast<T>(RAND_MAX) * (max - min);
 }
 
 vsg::ref_ptr<vsg::Node> createScene(vsg::CommandLine& /*arguments*/, vsg::ref_ptr<vsg::Options> options)
@@ -30,13 +30,13 @@ vsg::ref_ptr<vsg::Node> createScene(vsg::CommandLine& /*arguments*/, vsg::ref_pt
     auto device = options->getRefObject<vsg::Device>("device");
     if (!device)
     {
-        std::cout<<"Cannot allocate GPU memory for compute shader wihtout vsg::Device."<<std::endl;
+        std::cout << "Cannot allocate GPU memory for compute shader wihtout vsg::Device." << std::endl;
     }
 
     int computeQueueFamily = 0;
     if (!options->getValue("computeQueueFamily", computeQueueFamily))
     {
-        std::cout<<"Cannot setup compute command buffer without computeQueueFamily."<<std::endl;
+        std::cout << "Cannot setup compute command buffer without computeQueueFamily." << std::endl;
     }
 
     // load shaders
@@ -45,7 +45,6 @@ vsg::ref_ptr<vsg::Node> createScene(vsg::CommandLine& /*arguments*/, vsg::ref_pt
     auto vertexShader = vsg::read_cast<vsg::ShaderStage>("shaders/drawindirect.vert", options);
     auto geometryShader = vsg::read_cast<vsg::ShaderStage>("shaders/drawindirect.geom", options);
     auto fragmentShader = vsg::read_cast<vsg::ShaderStage>("shaders/drawindirect.frag", options);
-
 
     if (!init_computeShader || !computeShader || !vertexShader || !geometryShader || !fragmentShader)
     {
@@ -74,7 +73,6 @@ vsg::ref_ptr<vsg::Node> createScene(vsg::CommandLine& /*arguments*/, vsg::ref_pt
     vertex_bufferInfo->offset = 0;
     vertex_bufferInfo->range = vertex_bufferSize;
 
-
     VkDeviceSize drawIndirect_bufferSize = sizeof(vsg::DrawIndirectCommand);
     auto drawIndirect_buffer = vsg::createBufferAndMemory(device, drawIndirect_bufferSize, VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, VK_SHARING_MODE_EXCLUSIVE, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
 
@@ -99,8 +97,7 @@ vsg::ref_ptr<vsg::Node> createScene(vsg::CommandLine& /*arguments*/, vsg::ref_pt
         vsg::DescriptorSetLayoutBindings descriptorBindings{
             {0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
             {1, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr},
-            {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr}
-        };
+            {2, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr}};
 
         vsg::PushConstantRanges pushConstantRanges{
             {VK_SHADER_STAGE_COMPUTE_BIT | VK_SHADER_STAGE_VERTEX_BIT, 0, 128} // projection, view, and model matrices, actual push constant calls automatically provided by the VSG's RecordTraversal
@@ -128,12 +125,12 @@ vsg::ref_ptr<vsg::Node> createScene(vsg::CommandLine& /*arguments*/, vsg::ref_pt
 
         {
             auto postInitComputeBarrier = vsg::BufferMemoryBarrier::create(VK_ACCESS_SHADER_WRITE_BIT,
-                                                                            VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
-                                                                            VK_QUEUE_FAMILY_IGNORED,
-                                                                            VK_QUEUE_FAMILY_IGNORED,
-                                                                            drawIndirect_buffer,
-                                                                            0,
-                                                                            drawIndirect_bufferSize);
+                                                                           VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT,
+                                                                           VK_QUEUE_FAMILY_IGNORED,
+                                                                           VK_QUEUE_FAMILY_IGNORED,
+                                                                           drawIndirect_buffer,
+                                                                           0,
+                                                                           drawIndirect_bufferSize);
 
             auto postInitComputeBarrierCmd = vsg::PipelineBarrier::create(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, postInitComputeBarrier);
 
@@ -155,22 +152,22 @@ vsg::ref_ptr<vsg::Node> createScene(vsg::CommandLine& /*arguments*/, vsg::ref_pt
 
         {
             auto postComputeBarrier_vertices = vsg::BufferMemoryBarrier::create(VK_ACCESS_SHADER_WRITE_BIT,
-                VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT,
-                VK_QUEUE_FAMILY_IGNORED,
-                VK_QUEUE_FAMILY_IGNORED,
-                vertex_buffer,
-                0,
-                vertex_bufferSize);
+                                                                                VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT,
+                                                                                VK_QUEUE_FAMILY_IGNORED,
+                                                                                VK_QUEUE_FAMILY_IGNORED,
+                                                                                vertex_buffer,
+                                                                                0,
+                                                                                vertex_bufferSize);
 
             auto postComputeBarrier_drawIndirect = vsg::BufferMemoryBarrier::create(VK_ACCESS_SHADER_WRITE_BIT,
-                VK_ACCESS_INDIRECT_COMMAND_READ_BIT,
-                VK_QUEUE_FAMILY_IGNORED,
-                VK_QUEUE_FAMILY_IGNORED,
-                drawIndirect_buffer,
-                0,
-                drawIndirect_bufferSize);
+                                                                                    VK_ACCESS_INDIRECT_COMMAND_READ_BIT,
+                                                                                    VK_QUEUE_FAMILY_IGNORED,
+                                                                                    VK_QUEUE_FAMILY_IGNORED,
+                                                                                    drawIndirect_buffer,
+                                                                                    0,
+                                                                                    drawIndirect_bufferSize);
 
-            auto postComputeBarrier = vsg::PipelineBarrier::create(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT |VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, postComputeBarrier_vertices, postComputeBarrier_drawIndirect);
+            auto postComputeBarrier = vsg::PipelineBarrier::create(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_VERTEX_SHADER_BIT, 0, postComputeBarrier_vertices, postComputeBarrier_drawIndirect);
 
             parent->addChild(postComputeBarrier);
         }
@@ -216,8 +213,6 @@ vsg::ref_ptr<vsg::Node> createScene(vsg::CommandLine& /*arguments*/, vsg::ref_pt
         bind_vertex_buffer->arrays.push_back(vertex_bufferInfo);
         drawCommands->addChild(bind_vertex_buffer);
 
-
-
         auto drawIndirect = vsg::DrawIndirect::create();
         drawIndirect->bufferInfo = drawIndirect_bufferInfo;
         drawIndirect->drawCount = 1;
@@ -245,7 +240,6 @@ vsg::ref_ptr<vsg::Node> createScene(vsg::CommandLine& /*arguments*/, vsg::ref_pt
         group->addChild(builder->createBox(geom, state));
     }
 #endif
-
 
     return group;
 }
@@ -378,7 +372,6 @@ int main(int argc, char** argv)
 
             return 0;
         }
-
 
         if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
 

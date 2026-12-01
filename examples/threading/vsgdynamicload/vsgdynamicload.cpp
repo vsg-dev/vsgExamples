@@ -109,9 +109,10 @@ struct LoadOperation : public vsg::Inherit<vsg::Operation, LoadOperation>
 
             auto result = ref_viewer->compileManager->compile(node);
 
-
-            if (result) ref_viewer->addUpdateOperation(Merge::create(filename, viewer, attachmentPoint, node, result));
-            else vsg::info("Loaded ", filename, " but compile failed { ", result.result, ", ", result.message, " }");
+            if (result)
+                ref_viewer->addUpdateOperation(Merge::create(filename, viewer, attachmentPoint, node, result));
+            else
+                vsg::info("Loaded ", filename, " but compile failed { ", result.result, ", ", result.message, " }");
         }
     }
 };
@@ -151,7 +152,6 @@ int main(int argc, char** argv)
         // this will be checked by the MergeOperation to decide wither to decorate the loaded subgraph with a InstrumentationNode
         options->setValue("decorate", arguments.read("--decorate"));
 
-
         vsg::ref_ptr<vsg::Instrumentation> instrumentation;
         if (arguments.read({"--gpu-annotation", "--ga"}) && vsg::isExtensionSupported(VK_EXT_DEBUG_UTILS_EXTENSION_NAME))
         {
@@ -185,7 +185,6 @@ int main(int argc, char** argv)
             instrumentation = tracy_instrumentation;
         }
 #endif
-
 
         bool compileTraversalUseReserve = arguments.read("--reserve");
         bool singleThreaded = arguments.read("--st");
@@ -261,7 +260,6 @@ int main(int argc, char** argv)
             deviceMemoryBufferPools->compileTraversalUseReserve = compileTraversalUseReserve;
         }
 
-
         vsg::ref_ptr<vsg::OperationThreads> loadThreads;
         vsg::ref_ptr<vsg::OperationQueue> loadQueue;
 
@@ -290,7 +288,7 @@ int main(int argc, char** argv)
 
         if (singleThreaded)
         {
-            for(auto& operation : loadQueue->take_all())
+            for (auto& operation : loadQueue->take_all())
             {
                 operation->run();
             }

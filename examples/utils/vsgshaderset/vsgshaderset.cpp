@@ -91,8 +91,10 @@ void print(const vsg::ShaderSet& shaderSet, std::ostream& out)
         out << "    shaderCompileSettings = " << shaderCompileSettings << " : defines ";
         for (auto& define : shaderCompileSettings->defines)
         {
-            if (define.second.empty()) out << define.first << " ";
-            else out << define.first << " "<<define.second;
+            if (define.second.empty())
+                out << define.first << " ";
+            else
+                out << define.first << " " << define.second;
         }
         out << std::endl;
 
@@ -260,8 +262,10 @@ int main(int argc, char** argv)
                 std::cout << "    " << shaderCompileSetting << " : ";
                 for (auto& define : shaderCompileSetting->defines)
                 {
-                    if (define.second.empty()) std::cout << define.first << " ";
-                    else std::cout << define.first << "=" << define.second << " ";
+                    if (define.second.empty())
+                        std::cout << define.first << " ";
+                    else
+                        std::cout << define.first << "=" << define.second << " ";
                 }
 
                 size_t numShadersWithSource = 0;

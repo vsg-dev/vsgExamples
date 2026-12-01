@@ -108,7 +108,7 @@ int main(int argc, char** argv)
 
         std::string shaderSetName;
         vsg::Path shaderSetFilename;
-        while(arguments.read("--ss", shaderSetName, shaderSetFilename))
+        while (arguments.read("--ss", shaderSetName, shaderSetFilename))
         {
             if (auto shaderSet = vsg::read_cast<vsg::ShaderSet>(shaderSetFilename, options))
             {
