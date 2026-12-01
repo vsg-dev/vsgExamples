@@ -180,8 +180,7 @@ vsg::ref_ptr<vsg::RenderGraph> createOffscreenRendergraph(vsg::Context& context,
 }
 
 vsg::ref_ptr<vsg::Node> createQuadNode(vsg::ref_ptr<vsg::Options> options,
-                                       vsg::ref_ptr<vsg::ImageInfo> colorImage
-                                       )
+                                       vsg::ref_ptr<vsg::ImageInfo> colorImage)
 {
     // set up search paths to SPIRV shaders and textures
     // load shaders
@@ -230,9 +229,9 @@ vsg::ref_ptr<vsg::Node> createQuadNode(vsg::ref_ptr<vsg::Options> options,
 
     // create texture image and associated DescriptorSets and binding
     auto texture = vsg::DescriptorImage::create(
-      colorImage,
-      0, // binding
-      0 // array element
+        colorImage,
+        0, // binding
+        0  // array element
     );
 
     auto descriptorSet = vsg::DescriptorSet::create(descriptorSetLayout, vsg::Descriptors{texture});
@@ -254,16 +253,13 @@ vsg::ref_ptr<vsg::Node> createQuadNode(vsg::ref_ptr<vsg::Options> options,
         {{-0.5f, -0.5f, 0.0f},
          {0.5f, -0.5f, 0.0f},
          {0.5f, 0.5f, 0.0f},
-         {-0.5f, 0.5f, 0.0f}
-         }); // VK_FORMAT_R32G32B32_SFLOAT, VK_VERTEX_INPUT_RATE_INSTANCE, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_SHARING_MODE_EXCLUSIVE
+         {-0.5f, 0.5f, 0.0f}}); // VK_FORMAT_R32G32B32_SFLOAT, VK_VERTEX_INPUT_RATE_INSTANCE, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_SHARING_MODE_EXCLUSIVE
 
     auto colors = vsg::vec3Array::create(
-        {
-            {1.0f, 0.0f, 0.0f},
-            {0.0f, 1.0f, 0.0f},
-            {0.0f, 0.0f, 1.0f},
-            {1.0f, 1.0f, 1.0f}
-        }); // VK_FORMAT_R32G32B32_SFLOAT, VK_VERTEX_INPUT_RATE_VERTEX, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_SHARING_MODE_EXCLUSIVE
+        {{1.0f, 0.0f, 0.0f},
+         {0.0f, 1.0f, 0.0f},
+         {0.0f, 0.0f, 1.0f},
+         {1.0f, 1.0f, 1.0f}}); // VK_FORMAT_R32G32B32_SFLOAT, VK_VERTEX_INPUT_RATE_VERTEX, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, VK_SHARING_MODE_EXCLUSIVE
 
     auto texcoords = vsg::vec2Array::create(
         {{0.0f, 1.0f},
@@ -400,10 +396,10 @@ int main(int argc, char** argv)
     // Create a camera for viewing the quad filling the viewport
     vsg::ref_ptr<vsg::Camera> camera;
     {
-        auto ortho = vsg::Orthographic::create(-0.5,0.5,-0.5,0.5, 0, 10000);
-        auto viewMatrix = vsg::LookAt::create(vsg::dvec3 {0.0,0.0,1.0},
-                                              vsg::dvec3 {0.0,0.0,0.0},
-                                              vsg::dvec3 {0.0,1.0,0.0});
+        auto ortho = vsg::Orthographic::create(-0.5, 0.5, -0.5, 0.5, 0, 10000);
+        auto viewMatrix = vsg::LookAt::create(vsg::dvec3{0.0, 0.0, 1.0},
+                                              vsg::dvec3{0.0, 0.0, 0.0},
+                                              vsg::dvec3{0.0, 1.0, 0.0});
         camera = vsg::Camera::create(ortho, viewMatrix, vsg::ViewportState::create(targetExtent));
     }
 
@@ -411,7 +407,6 @@ int main(int argc, char** argv)
 
     // add close handler to respond to the close window button and pressing escape
     viewer->addEventHandler(vsg::CloseHandler::create(viewer));
-
 
     if (nestedCommandGraph)
     {

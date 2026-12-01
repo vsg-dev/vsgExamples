@@ -9,7 +9,7 @@
 size_t traverseChildren(const vsg::Group* group)
 {
     size_t count = group->children.size();
-    for(auto& child : group->children)
+    for (auto& child : group->children)
     {
         if (auto child_group = child.cast<vsg::Group>()) count += traverseChildren(child_group);
     }
@@ -46,9 +46,8 @@ int main(int argc, char** argv)
         auto builder = vsg::Builder::create();
         auto quad = builder->createQuad(geometry, state);
 
-        std::cout<<i<<", data = "<<data<<", quad = "<<quad<<std::endl;
+        std::cout << i << ", data = " << data << ", quad = " << quad << std::endl;
     }
-
 
     auto time = std::chrono::duration<float, std::chrono::milliseconds::period>(vsg::clock::now() - startTime).count();
     std::cout << "Time " << time << "ms" << " iterationCount = " << iterationCount << std::endl;

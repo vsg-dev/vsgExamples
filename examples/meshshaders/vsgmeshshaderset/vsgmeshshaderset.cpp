@@ -1,11 +1,11 @@
 #include <iostream>
 #include <vsg/all.h>
+#include <vsgXchange/3DTiles.h>
 #include <vsgXchange/all.h>
 #include <vsgXchange/gltf.h>
-#include <vsgXchange/3DTiles.h>
 
 #ifdef vsgXchange_meshoptimizer
-#include <meshoptimizer.h>
+#    include <meshoptimizer.h>
 #endif
 
 namespace vsg
@@ -58,14 +58,12 @@ namespace custom
 
         auto shaderSet = vsg::ShaderSet::create(shaderStages);
 
-        #define VIEW_DESCRIPTOR_SET 0
-        #define MATERIAL_DESCRIPTOR_SET 1
-        #define MESH_DESCRIPTOR_SET 2
-
+#define VIEW_DESCRIPTOR_SET 0
+#define MATERIAL_DESCRIPTOR_SET 1
+#define MESH_DESCRIPTOR_SET 2
 
         // array bindings as descriptors
         VkShaderStageFlags meshShaderStage = VK_SHADER_STAGE_MESH_BIT_EXT | VK_SHADER_STAGE_TASK_BIT_EXT;
-
 
         shaderSet->addDescriptorBinding("vsg_Vertex", "VSG_VERTEX", MESH_DESCRIPTOR_SET, 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, meshShaderStage, vsg::vec3Array::create(1));
         shaderSet->addDescriptorBinding("vsg_Normal", "VSG_NORMAL", MESH_DESCRIPTOR_SET, 1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, meshShaderStage, vsg::vec3Array::create(1));
@@ -93,7 +91,7 @@ namespace custom
         shaderSet->addDescriptorBinding("meshlet_Triangles", "", MESH_DESCRIPTOR_SET, 16, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, meshShaderStage, vsg::ubyteArray::create(1));
         shaderSet->addDescriptorBinding("meshlet_Bounds", "", MESH_DESCRIPTOR_SET, 17, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, meshShaderStage, vsg::vec4Array::create(1));
 
-        shaderSet->addDescriptorBinding("vsg_PackedVertex", "PACKED_VERTEX", MESH_DESCRIPTOR_SET, 18, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, meshShaderStage, vsg::floatArray2D::create(8,1));
+        shaderSet->addDescriptorBinding("vsg_PackedVertex", "PACKED_VERTEX", MESH_DESCRIPTOR_SET, 18, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, meshShaderStage, vsg::floatArray2D::create(8, 1));
 
         // standard descriptors
         shaderSet->addDescriptorBinding("diffuseMap", "VSG_DIFFUSE_MAP", MATERIAL_DESCRIPTOR_SET, 0, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, vsg::ubvec4Array2D::create(1, 1, vsg::Data::Properties{VK_FORMAT_R8G8B8A8_UNORM}));
@@ -146,12 +144,10 @@ namespace custom
         {
             if (!shaderSet->defaultShaderHints) shaderSet->defaultShaderHints = vsg::ShaderCompileSettings::create();
             shaderSet->defaultShaderHints->defines.insert("TASK_SHADER");
-
         }
 
         return shaderSet;
     }
-
 
     class MeshGltfBuilder : public vsg::Inherit<vsgXchange::gltf::Builder, MeshGltfBuilder>
     {
@@ -161,7 +157,7 @@ namespace custom
         }
 
         MeshGltfBuilder(const MeshGltfBuilder&, const vsg::CopyOp& = {}) :
-        Inherit()
+            Inherit()
         {
         }
 
@@ -170,15 +166,13 @@ namespace custom
             return MeshGltfBuilder::create(*this, copyop);
         }
 
-
         vsg::ref_ptr<vsg::Object> createSceneGraph(vsg::ref_ptr<vsgXchange::gltf::glTF> in_model, vsg::ref_ptr<const vsg::Options> in_options) override
         {
-            vsg::info("\n\nMeshGltfBuilder::createSceneGraph(", in_model, ", ", in_options,") ", this,", filename = ", in_model->filename);
+            vsg::info("\n\nMeshGltfBuilder::createSceneGraph(", in_model, ", ", in_options, ") ", this, ", filename = ", in_model->filename);
             return Inherit::createSceneGraph(in_model, in_options);
         }
 
         vsg::ref_ptr<vsg::Node> createMesh(vsg::ref_ptr<vsgXchange::gltf::Mesh> gltf_mesh, vsgXchange::gltf::Builder::MeshExtras& meshExtras) override;
-
     };
 
     class MeshTiles3DBuilder : public vsg::Inherit<vsgXchange::Tiles3D::Builder, MeshTiles3DBuilder>
@@ -191,7 +185,7 @@ namespace custom
         }
 
         MeshTiles3DBuilder(const MeshTiles3DBuilder&, const vsg::CopyOp& = {}) :
-        Inherit()
+            Inherit()
         {
         }
 
@@ -200,13 +194,11 @@ namespace custom
             return MeshTiles3DBuilder::create(*this, copyop);
         }
 
-
         vsg::ref_ptr<vsg::Node> createTile(vsg::ref_ptr<vsgXchange::Tiles3D::Tile> tile, uint32_t level, const std::string& inherited_refine) override
         {
             vsg::debug("MeshTiles3DBuilder::createTile(tile = ", tile, ", level = ", level, ", ", inherited_refine, ") options = ", options);
             return Inherit::createTile(tile, level, inherited_refine);
         }
-
 
         vsg::ref_ptr<vsg::Node> readInstanceChild(const vsg::Path& filename, vsg::ref_ptr<const vsg::Options> in_options) override
         {
@@ -238,7 +230,7 @@ namespace custom
             }
             else
 #endif
-            if (name=="tileset_terrain")
+            if (name == "tileset_terrain")
             {
                 auto local_options = vsg::clone(in_options);
                 // local_options->setObject(vsgXchange::gltf::prototype_builder, custom::MeshGltfBuilder::create());
@@ -250,7 +242,7 @@ namespace custom
                     local_options->shaderSets["pbr"] = mesh_shaderSet;
                 }
 
-                vsg::debug("Terrain : MeshTiles3DBuilder::createSceneGraph(", tileset, ", ", in_options,") ", this, ", filename = ", tileset->filename, ", local_options = ", local_options);
+                vsg::debug("Terrain : MeshTiles3DBuilder::createSceneGraph(", tileset, ", ", in_options, ") ", this, ", filename = ", tileset->filename, ", local_options = ", local_options);
 
                 object = Inherit::createSceneGraph(tileset, local_options);
 
@@ -264,12 +256,12 @@ namespace custom
             return object;
         }
     };
-}
+} // namespace custom
 
 EVSG_type_name(custom::MeshGltfBuilder)
-EVSG_type_name(custom::MeshTiles3DBuilder)
+    EVSG_type_name(custom::MeshTiles3DBuilder)
 
-vsg::ref_ptr<vsg::Node> custom::MeshGltfBuilder::createMesh(vsg::ref_ptr<vsgXchange::gltf::Mesh> gltf_mesh, vsgXchange::gltf::Builder::MeshExtras& meshExtras)
+        vsg::ref_ptr<vsg::Node> custom::MeshGltfBuilder::createMesh(vsg::ref_ptr<vsgXchange::gltf::Mesh> gltf_mesh, vsgXchange::gltf::Builder::MeshExtras& meshExtras)
 {
     vsg::info("MeshGltfBuilder::createMesh(", gltf_mesh, ", ..) ", this);
     return Inherit::createMesh(gltf_mesh, meshExtras);
@@ -282,7 +274,7 @@ int main(int argc, char** argv)
         // set up defaults and read command line arguments to override them
         vsg::CommandLine arguments(&argc, argv);
 
-        std::cout<<arguments<<std::endl;
+        std::cout << arguments << std::endl;
 
         auto windowTraits = vsg::WindowTraits::create(arguments);
 
@@ -335,7 +327,6 @@ int main(int argc, char** argv)
 
         // read any command line options that the ReaderWriters support
         options->readOptions(arguments);
-
 
         if (int log_level = 0; arguments.read("--log-level", log_level)) vsg::Logger::instance()->level = vsg::Logger::Level(log_level);
         int pd_num = arguments.value<int>(-1, "--select");
@@ -432,15 +423,12 @@ int main(int argc, char** argv)
             barycentricFeatures.fragmentShaderBarycentric = VK_TRUE;
         }
 
-
-
         auto window = vsg::Window::create(windowTraits);
         if (!window)
         {
             std::cout << "Could not create window." << std::endl;
             return 1;
         }
-
 
         if (pd_num >= 0)
         {
@@ -469,7 +457,6 @@ int main(int argc, char** argv)
 
             window->setPhysicalDevice(physicalDevice);
         }
-
 
         auto physicalDevice = window->getOrCreatePhysicalDevice();
         auto subgroupProperties = physicalDevice->getProperties<VkPhysicalDeviceSubgroupProperties, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SUBGROUP_PROPERTIES>();
