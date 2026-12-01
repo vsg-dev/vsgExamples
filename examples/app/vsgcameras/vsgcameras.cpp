@@ -104,6 +104,8 @@ int main(int argc, char** argv)
     // set up defaults and read command line arguments to override them
     vsg::CommandLine arguments(&argc, argv);
 
+    auto windowTraits = vsg::WindowTraits::create(arguments);
+    windowTraits->windowTitle += " : Multiple Views with different ways of configuring/tracking Cameras";
 
     auto options = vsg::Options::create();
     options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
@@ -113,14 +115,9 @@ int main(int argc, char** argv)
     options->add(vsgXchange::all::create());
 #endif
 
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "vsgcameras - Multiple Views with different ways of configuring/tracking Cameras";
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-
     // set up instrumentation if required
     bool reportAverageFrameRate = arguments.read("--fps");
+    auto numFrames = arguments.value(-1, "-f");
     auto logFilename = arguments.value<vsg::Path>("", "--log");
     vsg::ref_ptr<vsg::Instrumentation> instrumentation;
     if (arguments.read({"--gpu-annotation", "--ga"}) && vsg::isExtensionSupported(VK_EXT_DEBUG_UTILS_EXTENSION_NAME))
@@ -252,7 +249,6 @@ int main(int argc, char** argv)
     // CommandGraph to hold the different RenderGraphs used to render each view
     auto commandGraph = vsg::CommandGraph::create(window);
 
-
     // add headlights to views to make sure any objects that need lighting have it.
     auto headlight = vsg::createHeadlight();
 
@@ -306,7 +302,6 @@ int main(int argc, char** argv)
         secondary_RenderGraph->clearValues[0].color = vsg::sRGB_to_linear(0.2f, 0.2f, 0.2f, 1.0f);
         commandGraph->addChild(secondary_RenderGraph);
 
-
         y += secondary_height + margin;
     }
 
@@ -317,7 +312,7 @@ int main(int argc, char** argv)
     viewer->compile(resourceHints);
 
     // rendering main loop
-    while (viewer->advanceToNextFrame())
+    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
     {
         // pass any events into EventHandlers assigned to the Viewer
         viewer->handleEvents();

@@ -33,6 +33,8 @@ int main(int argc, char** argv)
     // set up defaults and read command line arguments to override them
     vsg::CommandLine arguments(&argc, argv);
 
+    auto windowTraits = vsg::WindowTraits::create(arguments);
+
     auto options = vsg::Options::create();
     options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
     options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
@@ -42,11 +44,6 @@ int main(int argc, char** argv)
 #endif
 
     options->readOptions(arguments);
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "Multiple Windows - first window";
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
 
     auto windowTraits2 = vsg::WindowTraits::create();
     windowTraits2->windowTitle = "Multiple Windows - second window";
@@ -55,7 +52,6 @@ int main(int argc, char** argv)
     windowTraits2->width = 640;
     windowTraits2->height = 480;
     if (arguments.read({"--window2", "-w2"}, windowTraits2->width, windowTraits2->height)) { windowTraits2->fullscreen = false; }
-
 
     // set up instrumentation if required
     bool reportAverageFrameRate = arguments.read("--fps");
@@ -104,7 +100,6 @@ int main(int argc, char** argv)
 
     bool separateDevices = arguments.read({"--no-shared-window", "-n"});
     bool multiThreading = arguments.read("--mt");
-
 
     if (separateDevices && VSG_MAX_DEVICES < 2)
     {
@@ -220,7 +215,6 @@ int main(int argc, char** argv)
 
         viewer->present();
     }
-
 
     if (reportAverageFrameRate)
     {

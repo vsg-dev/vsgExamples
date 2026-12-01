@@ -40,8 +40,8 @@ vsg::ref_ptr<vsg::StateGroup> createScene0()
      * a very large array that would exceed the uniform buffer size limits.
      */
     auto cellColors = vsg::vec4Array::create({
-        {0.176, 0.408, 0.376, 1.0}, // Powderkeg Blue (triangle 0)
-        {0.949, 0.663, 0.000, 1.0}, // Westwood Gold  (triangle 1)
+        {0.176f, 0.408f, 0.376f, 1.0f}, // Powderkeg Blue (triangle 0)
+        {0.949f, 0.663f, 0.000f, 1.0f}, // Westwood Gold  (triangle 1)
     });
 
     gpConf->assignDescriptor("cellColors", cellColors);
@@ -108,15 +108,13 @@ vsg::ref_ptr<vsg::StateGroup> createScene1()
 
 int main(int argc, char** argv)
 {
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "vsgcompilemanager";
+    vsg::CommandLine arguments(&argc, argv);
+    auto windowTraits = vsg::WindowTraits::create(arguments);
+
+    auto numFrames = arguments.value(-1, "-f");
+
     auto requestFeatures = windowTraits->deviceFeatures = vsg::DeviceFeatures::create();
     requestFeatures->get().geometryShader = VK_TRUE; // for gl_PrimitiveID
-
-    // set up defaults and read command line arguments to override them
-    vsg::CommandLine arguments(&argc, argv);
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
 
     auto window = vsg::Window::create(windowTraits);
     auto lookAt = vsg::LookAt::create(
@@ -142,7 +140,7 @@ int main(int argc, char** argv)
 
     int sceneNumber{0};
     int frameCount{0};
-    while (viewer->advanceToNextFrame())
+    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
     {
         if ((++frameCount % 60) == 0)
         {

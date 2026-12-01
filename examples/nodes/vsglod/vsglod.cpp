@@ -34,7 +34,7 @@ vsg::ref_ptr<vsg::Node> createTestScene(const ModelSettings& settings)
     // shows empty, then node2, then node when approaching
     auto lod = vsg::LOD::create();
     lod->bound = vsg::dsphere((bb.min + bb.max) * 0.5, vsg::length(bb.max - bb.min));
-    lod->addChild(vsg::LOD::Child{settings.lodMinScreenRatio+1, node});
+    lod->addChild(vsg::LOD::Child{settings.lodMinScreenRatio + 1, node});
     lod->addChild(vsg::LOD::Child{settings.lodMinScreenRatio, node2});
     scene->addChild(lod);
 
@@ -65,7 +65,7 @@ vsg::ref_ptr<vsg::Node> createTestScene(const ModelSettings& settings)
 
     auto lod3 = vsg::LOD::create();
     lod3->bound = vsg::dsphere((bb3.min + bb3.max) * 0.5, vsg::length(bb3.max - bb3.min));
-    lod3->addChild(vsg::LOD::Child{settings.lodMinScreenRatio+0.5, node5});
+    lod3->addChild(vsg::LOD::Child{settings.lodMinScreenRatio + 0.5, node5});
     scene->addChild(lod3);
 
     // should show for node7, then empty when approaching
@@ -80,7 +80,7 @@ vsg::ref_ptr<vsg::Node> createTestScene(const ModelSettings& settings)
 
     auto lod4 = vsg::LOD::create();
     lod4->bound = vsg::dsphere((bb4.min + bb4.max) * 0.5, vsg::length(bb4.max - bb4.min));
-    lod4->addChild(vsg::LOD::Child{settings.lodMinScreenRatio+1, node6});
+    lod4->addChild(vsg::LOD::Child{settings.lodMinScreenRatio + 1, node6});
     lod4->addChild(vsg::LOD::Child{settings.lodMinScreenRatio, node7});
     scene->addChild(lod4);
 
@@ -97,24 +97,16 @@ int main(int argc, char** argv)
     options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
     options->sharedObjects = vsg::SharedObjects::create();
 
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "vsglod";
-
     // set up defaults and read command line arguments to override them
     vsg::CommandLine arguments(&argc, argv);
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    windowTraits->synchronizationLayer = arguments.read("--sync");
+
+    auto windowTraits = vsg::WindowTraits::create(arguments);
+
+    options->readOptions(arguments);
 
     bool reportAverageFrameRate = arguments.read("--fps");
-    arguments.read("--screen", windowTraits->screenNum);
-    arguments.read("--display", windowTraits->display);
     auto numFrames = arguments.value(-1, "-f");
-    if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-    if (arguments.read("--IMMEDIATE")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
-    if (arguments.read("--d32")) windowTraits->depthFormat = VK_FORMAT_D32_SFLOAT;
-    arguments.read("--samples", windowTraits->samples);
+
     if (arguments.read({"-t", "--test"}))
     {
         windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;

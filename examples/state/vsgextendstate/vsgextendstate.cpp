@@ -54,12 +54,10 @@ int main(int argc, char** argv)
 {
     try
     {
-        auto windowTraits = vsg::WindowTraits::create();
         /// set up defaults and read command line arguments to override them
         vsg::CommandLine arguments(&argc, argv);
-        windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-        windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-        windowTraits->windowTitle = "vsgextendstate";
+
+        auto windowTraits = vsg::WindowTraits::create(arguments);
 
         auto requestFeatures = windowTraits->deviceFeatures = vsg::DeviceFeatures::create();
 
@@ -68,6 +66,8 @@ int main(int argc, char** argv)
 
         /// enable wideLines feature
         requestFeatures->get().wideLines = VK_TRUE;
+
+        auto numFrames = arguments.value(-1, "-f");
 
         // create window now we have configured the windowTraits to set up the required features
         auto window = vsg::Window::create(windowTraits);
@@ -163,7 +163,7 @@ int main(int argc, char** argv)
         viewer->assignRecordAndSubmitTaskAndPresentation({commandGraph});
         viewer->compile();
 
-        while (viewer->advanceToNextFrame())
+        while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
         {
             viewer->handleEvents();
             viewer->update();

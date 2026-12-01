@@ -34,6 +34,8 @@ int main(int argc, char** argv)
         // set up defaults and read command line arguments to override them
         vsg::CommandLine arguments(&argc, argv);
 
+        auto windowTraits = vsg::WindowTraits::create(arguments);
+
         // set up vsg::Options to pass in filepaths, ReaderWriters and other IO related options to use when reading and writing files.
         auto options = vsg::Options::create();
         options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
@@ -42,12 +44,9 @@ int main(int argc, char** argv)
         // add vsgXchange's support for reading and writing 3rd party file formats
         options->add(vsgXchange::all::create());
 #endif
-        arguments.read(options);
+        options->readOptions(arguments);
 
-        auto windowTraits = vsg::WindowTraits::create();
-        windowTraits->windowTitle = "vsgdeviceselection";
-        arguments.read("--screen", windowTraits->screenNum);
-        arguments.read("--display", windowTraits->display);
+        auto numFrames = arguments.value(-1, "-f");
 
         if (vkEnumerateInstanceVersion(&windowTraits->vulkanVersion) == VK_SUCCESS)
         {
@@ -218,8 +217,6 @@ int main(int argc, char** argv)
                 if (windowTraits->apiDumpLayer) requestedLayers.push_back("VK_LAYER_LUNARG_api_dump");
             }
 
-            vsg::Names validatedNames = vsg::validateInstancelayerNames(requestedLayers);
-
             vsg::Names deviceExtensions;
             deviceExtensions.push_back(VK_KHR_SWAPCHAIN_EXTENSION_NAME);
             deviceExtensions.insert(deviceExtensions.end(), windowTraits->deviceExtensionNames.begin(), windowTraits->deviceExtensionNames.end());
@@ -233,7 +230,7 @@ int main(int argc, char** argv)
             }
 
             vsg::QueueSettings queueSettings{vsg::QueueSetting{queueFamily, {1.0}}, vsg::QueueSetting{presentFamily, {1.0}}};
-            auto device = vsg::Device::create(physicalDevice, queueSettings, validatedNames, deviceExtensions, windowTraits->deviceFeatures, instance->getAllocationCallbacks());
+            auto device = vsg::Device::create(physicalDevice, queueSettings, deviceExtensions, windowTraits->deviceFeatures, instance->getAllocationCallbacks());
 
             std::cout << "Created our own vsg::Device " << device << std::endl;
 
@@ -298,7 +295,7 @@ int main(int argc, char** argv)
         viewer->compile();
 
         // rendering main loop
-        while (viewer->advanceToNextFrame())
+        while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
         {
             // pass any events into EventHandlers assigned to the Viewer
             viewer->handleEvents();

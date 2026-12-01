@@ -4,8 +4,8 @@
 #include "vsg/all.h"
 
 #ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <Windows.h>
+#    define WIN32_LEAN_AND_MEAN
+#    include <windows.h>
 #endif
 
 template<class C1, class C2>
@@ -18,10 +18,20 @@ bool test(const std::basic_string<C1>& input, const std::basic_string<C2>& expec
     {
         std::cout << input;
     }
-    else if (std::is_same_v<C2, char>)
+    else if constexpr (std::is_same_v<C2, char>)
     {
         std::cout << expectedOutput;
     }
+#if defined(__cpp_char8_t)
+    else if constexpr (std::is_same_v<C1, char8_t>)
+    {
+        std::cout << std::string(input.begin(), input.end());
+    }
+    else if constexpr (std::is_same_v<C2, char8_t>)
+    {
+        std::cout << std::string(expectedOutput.begin(), expectedOutput.end());
+    }
+#endif
     std::cout << (pass ? " matches" : " does not match") << std::endl;
     return pass;
 }

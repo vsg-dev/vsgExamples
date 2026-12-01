@@ -552,17 +552,15 @@ int main(int argc, char** argv)
     // set up defaults and read command line arguments to override them
     vsg::CommandLine arguments(&argc, argv);
 
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "screenshot2";
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    windowTraits->synchronizationLayer = arguments.read("--sync");
+    auto windowTraits = vsg::WindowTraits::create(arguments);
+
+    auto numFrames = arguments.value(-1, "-f");
 
     bool nestedCommandGraph = arguments.read({"-n", "--nested"});
     bool separateCommandGraph = arguments.read("-s");
 
     // offscreen capture filename and multi sampling parameters
-    auto captureFilename = arguments.value<vsg::Path>("screenshot.vsgt", {"--capture-file", "-f"});
+    auto captureFilename = arguments.value<vsg::Path>("screenshot.vsgt", {"--capture-file", "--cf"});
     bool msaa = arguments.read("--msaa");
 
     if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
@@ -588,6 +586,8 @@ int main(int argc, char** argv)
     // add vsgXchange's support for reading and writing 3rd party file formats
     options->add(vsgXchange::all::create());
 #endif
+
+    options->readOptions(arguments);
 
     // read any vsg files
     for (int i = 1; i < argc; ++i)
@@ -734,7 +734,7 @@ int main(int argc, char** argv)
     offscreenSwitch->setAllChildren(offscreenEnabled);
 
     // rendering main loop
-    while (viewer->advanceToNextFrame())
+    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
     {
         viewer->handleEvents();
 

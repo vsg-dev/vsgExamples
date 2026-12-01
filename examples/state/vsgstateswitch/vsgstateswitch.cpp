@@ -103,17 +103,13 @@ int main(int argc, char** argv)
     // set up defaults and read command line arguments to override them
     vsg::CommandLine arguments(&argc, argv);
 
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "Multiple Views";
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
+    auto windowTraits = vsg::WindowTraits::create(arguments);
 
     bool insertStateSwitch = !arguments.read("-n"); // no replacement of GraphicsPipeline, so assume loaded scene graph has required vsg::StateSwitch
     bool separateRenderGraph = arguments.read("-s");
     auto outputFilename = arguments.value<vsg::Path>("", "-o");
 
-    if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
+    auto numFrames = arguments.value(-1, "-f");
 
     auto options = vsg::Options::create();
     options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
@@ -131,6 +127,8 @@ int main(int argc, char** argv)
         std::cout << "Please specify a valid model on command line" << std::endl;
         return 1;
     }
+
+    if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
 
     vsg::Mask mask_1 = 0x1;
     vsg::Mask mask_2 = 0x2;
@@ -231,7 +229,7 @@ int main(int argc, char** argv)
     viewer->compile();
 
     // rendering main loop
-    while (viewer->advanceToNextFrame())
+    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
     {
         // pass any events into EventHandlers assigned to the Viewer
         viewer->handleEvents();

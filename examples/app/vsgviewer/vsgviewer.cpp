@@ -19,7 +19,8 @@ vsg::ref_ptr<vsg::Node> createTextureQuad(vsg::ref_ptr<vsg::Data> sourceData, vs
     state.lighting = false;
 
     vsg::GeometryInfo geom;
-    geom.dy.set(0.0f, 0.0f, 1.0f);
+    geom.dx.set(static_cast<float>(sourceData->width()), 0.0f, 0.0f);
+    geom.dy.set(0.0f, 0.0f, static_cast<float>(sourceData->height()));
     geom.dz.set(0.0f, -1.0f, 0.0f);
 
     return builder->createQuad(geom, state);
@@ -51,6 +52,7 @@ int main(int argc, char** argv)
         vsg::CommandLine arguments(&argc, argv);
 
         if (arguments.read("--args")) std::cout<<arguments<<std::endl;
+        if (size_t alignment; arguments.read("--alignment", alignment)) vsg::Allocator::instance().reset(new vsg::IntrusiveAllocator(std::move(vsg::Allocator::instance()), alignment));
 
         auto windowTraits = vsg::WindowTraits::create();
         windowTraits->windowTitle = vsg::make_string(arguments);
@@ -69,21 +71,13 @@ int main(int argc, char** argv)
         options->add(vsgXchange::all::create());
 #endif
 
-        arguments.read(options);
+        options->readOptions(arguments);
 
         if (uint32_t numOperationThreads = 0; arguments.read("--ot", numOperationThreads)) options->operationThreads = vsg::OperationThreads::create(numOperationThreads);
 
-        windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-        windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-        windowTraits->synchronizationLayer = arguments.read("--sync");
         bool reportAverageFrameRate = arguments.read("--fps");
         bool reportMemoryStats = arguments.read("--rms");
-        if (arguments.read("--double-buffer")) windowTraits->swapchainPreferences.imageCount = 2;
-        if (arguments.read("--triple-buffer")) windowTraits->swapchainPreferences.imageCount = 3; // default
-        if (arguments.read("--IMMEDIATE")) { windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR; }
-        if (arguments.read("--FIFO")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_FIFO_KHR;
-        if (arguments.read("--FIFO_RELAXED")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_FIFO_RELAXED_KHR;
-        if (arguments.read("--MAILBOX")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_MAILBOX_KHR;
+        bool reportDescriptorPoolStats = arguments.read("--dps");
         if (arguments.read({"-t", "--test"}))
         {
             windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
@@ -99,28 +93,30 @@ int main(int argc, char** argv)
         }
 
         bool multiThreading = arguments.read("--mt");
-        if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-        if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-        if (arguments.read({"--no-frame", "--nf"})) windowTraits->decoration = false;
-        if (arguments.read("--or")) windowTraits->overrideRedirect = true;
         auto maxTime = arguments.value(std::numeric_limits<double>::max(), "--max-time");
 
-        if (arguments.read("--d32")) windowTraits->depthFormat = VK_FORMAT_D32_SFLOAT;
-        if (arguments.read("--sRGB")) windowTraits->swapchainPreferences.surfaceFormat = {VK_FORMAT_B8G8R8A8_SRGB, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
-        if (arguments.read("--RGB")) windowTraits->swapchainPreferences.surfaceFormat = {VK_FORMAT_B8G8R8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
-
-        arguments.read("--screen", windowTraits->screenNum);
-        arguments.read("--display", windowTraits->display);
-        arguments.read("--samples", windowTraits->samples);
         if (arguments.read("--ThreadLogger")) vsg::Logger::instance() = vsg::ThreadLogger::create();
         if (int log_level = 0; arguments.read("--log-level", log_level)) vsg::Logger::instance()->level = vsg::Logger::Level(log_level);
         auto numFrames = arguments.value(-1, "-f");
         auto pathFilename = arguments.value<vsg::Path>("", "-p");
         auto loadLevels = arguments.value(0, "--load-levels");
         auto maxPagedLOD = arguments.value(0, "--maxPagedLOD");
+        auto LODScale = arguments.value<double>(1.0, "--LODScale");
+
         auto horizonMountainHeight = arguments.value(0.0, "--hmh");
         auto nearFarRatio = arguments.value<double>(0.001, "--nfr");
         if (arguments.read("--rgb")) options->mapRGBtoRGBAHint = false;
+
+        std::string shaderSetName;
+        vsg::Path shaderSetFilename;
+        while (arguments.read("--ss", shaderSetName, shaderSetFilename))
+        {
+            if (auto shaderSet = vsg::read_cast<vsg::ShaderSet>(shaderSetFilename, options))
+            {
+                options->shaderSets[shaderSetName] = shaderSet;
+                vsg::info("assigned shaderSets[", shaderSetName, "] = ", shaderSet);
+            }
+        }
 
         bool depthClamp = arguments.read({"--dc", "--depthClamp"});
         if (depthClamp)
@@ -252,23 +248,58 @@ int main(int argc, char** argv)
 
         viewer->addWindow(window);
 
-        // compute the bounds of the scene graph to help position camera
-        vsg::ComputeBounds computeBounds;
-        vsg_scene->accept(computeBounds);
-        vsg::dvec3 centre = (computeBounds.bounds.min + computeBounds.bounds.max) * 0.5;
-        double radius = vsg::length(computeBounds.bounds.max - computeBounds.bounds.min) * 0.6;
-
-        // set up the camera
-        auto lookAt = vsg::LookAt::create(centre + vsg::dvec3(0.0, -radius * 3.5, 0.0), centre, vsg::dvec3(0.0, 0.0, 1.0));
-
-        vsg::ref_ptr<vsg::ProjectionMatrix> perspective;
         auto ellipsoidModel = vsg_scene->getRefObject<vsg::EllipsoidModel>("EllipsoidModel");
+
+        vsg::ref_ptr<vsg::LookAt> lookAt;
+        vsg::ref_ptr<vsg::ProjectionMatrix> perspective;
         if (ellipsoidModel)
         {
+            // compute the bounds of the scene graph to help position camera
+            vsg::ComputeBounds computeBounds;
+            vsg_scene->accept(computeBounds);
+
+            double initialRadius = vsg::length(computeBounds.bounds.max - computeBounds.bounds.min) * 0.5;
+            double modelToEarthRatio = (initialRadius / ellipsoidModel->radiusEquator());
+
+            // if the model is small compared to the radius of the earth position camera in local coordinate frame of the model rather than ECEF.
+            if (modelToEarthRatio < 1.0)
+            {
+                vsg::dvec3 lla = ellipsoidModel->convertECEFToLatLongAltitude((computeBounds.bounds.min + computeBounds.bounds.max) * 0.5);
+
+                auto worldToLocal = ellipsoidModel->computeWorldToLocalTransform(lla);
+                auto localToWorld = ellipsoidModel->computeLocalToWorldTransform(lla);
+
+                // recompute the bounds of the model in the local coordinate frame of the model, rather than ECEF
+                // to give a tigher bound around the dataset.
+                computeBounds.matrixStack.clear();
+                computeBounds.matrixStack.push_back(worldToLocal);
+                computeBounds.bounds.reset();
+                vsg_scene->accept(computeBounds);
+
+                auto bounds = computeBounds.bounds;
+                vsg::dvec3 centre = (bounds.min + bounds.max) * 0.5;
+                double radius = vsg::length(bounds.max - bounds.min) * 0.5;
+
+                lookAt = vsg::LookAt::create(localToWorld * (centre + vsg::dvec3(0.0, 0.0, radius)), localToWorld * centre, vsg::dvec3(0.0, 1.0, 0.0) * worldToLocal);
+            }
+            else
+            {
+                lookAt = vsg::LookAt::create(vsg::dvec3(initialRadius * 2.0, 0.0, 0.0), vsg::dvec3(0.0, 0.0, 0.0), vsg::dvec3(0.0, 0.0, 1.0));
+            }
+
             perspective = vsg::EllipsoidPerspective::create(lookAt, ellipsoidModel, 30.0, static_cast<double>(window->extent2D().width) / static_cast<double>(window->extent2D().height), nearFarRatio, horizonMountainHeight);
         }
         else
         {
+            // compute the bounds of the scene graph to help position camera
+            vsg::ComputeBounds computeBounds;
+            vsg_scene->accept(computeBounds);
+
+            vsg::dvec3 centre = (computeBounds.bounds.min + computeBounds.bounds.max) * 0.5;
+            double radius = vsg::length(computeBounds.bounds.max - computeBounds.bounds.min) * 0.6;
+
+            // set up the camera
+            lookAt = vsg::LookAt::create(centre + vsg::dvec3(0.0, -radius * 3.5, 0.0), centre, vsg::dvec3(0.0, 0.0, 1.0));
             perspective = vsg::Perspective::create(30.0, static_cast<double>(window->extent2D().width) / static_cast<double>(window->extent2D().height), nearFarRatio * radius, radius * 10.5);
         }
 
@@ -283,7 +314,7 @@ int main(int argc, char** argv)
         {
             cameraAnimation->play();
 
-            if (reportAverageFrameRate && maxTime == std::numeric_limits<double>::max())
+            if (reportAverageFrameRate && (maxTime == std::numeric_limits<double>::max()) && (numFrames < 0))
             {
                 maxTime = cameraAnimation->animation->maxTime();
             }
@@ -304,7 +335,13 @@ int main(int argc, char** argv)
             std::cout << "No. of tiles loaded " << loadPagedLOD.numTiles << " in " << time << "ms." << std::endl;
         }
 
-        auto commandGraph = vsg::createCommandGraphForView(window, camera, vsg_scene);
+        auto view = vsg::View::create(camera);
+        view->LODScale = LODScale;
+        view->addChild(vsg::createHeadlight());
+        view->addChild(vsg_scene);
+
+        auto renderGraph = vsg::RenderGraph::create(window, view);
+        auto commandGraph = vsg::CommandGraph::create(window, renderGraph);
         viewer->assignRecordAndSubmitTaskAndPresentation({commandGraph});
 
         if (instrumentation) viewer->assignInstrumentation(instrumentation);
@@ -395,6 +432,24 @@ int main(int argc, char** argv)
             {
                 vsg::LogOutput output;
                 options->sharedObjects->report(output);
+
+                vsg::Allocator::instance()->report(std::cout);
+
+                for (auto& task : viewer->recordAndSubmitTasks)
+                {
+                    if (task->databasePager) output(task->databasePager, ", targetMaxNumPagedLODWithHighResSubgraphs = ", task->databasePager->targetMaxNumPagedLODWithHighResSubgraphs);
+                }
+            }
+        }
+
+        if (reportDescriptorPoolStats)
+        {
+            for (auto& task : viewer->recordAndSubmitTasks)
+            {
+                if (auto dps = task->device->descriptorPools.ref_ptr())
+                {
+                    dps->report(std::cout);
+                }
             }
         }
 
