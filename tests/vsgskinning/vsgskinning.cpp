@@ -4,10 +4,13 @@
 #include <vsgXchange/gltf.h>
 #include <vsgXchange/images.h>
 
+#include "cases.h"
+#include "split.h"
+
 #include <iostream>
 #include <set>
 
-// Shows the same skinned model loaded with several readers side by side, with the skeleton drawn on top, see README.md.
+// Shows skinned models side by side with their skeletons drawn on top, see README.md.
 
 struct Bone
 {
@@ -133,7 +136,7 @@ public:
         // draw after the model
         node = vsg::DepthSorted::create(10, vsg::dsphere(0.0, 0.0, 0.0, 1e10), stateGroup);
 
-        width = vsg::length(collectBones.bounds.max - collectBones.bounds.min) * 0.006;
+        width = vsg::length(collectBones.bounds.max - collectBones.bounds.min) * 0.015;
 
         std::cout << "    joints " << collectBones.joints.size() << ", updated by the JointSamplers " << driven.size() << std::endl;
 
@@ -152,7 +155,7 @@ public:
             auto length = vsg::length(direction);
             auto z = length > 0.0 ? direction / length : vsg::dvec3(0.0, 0.0, 1.0);
             auto side = std::abs(z.x) < 0.9 ? vsg::dvec3(1.0, 0.0, 0.0) : vsg::dvec3(0.0, 1.0, 0.0);
-            double w = std::min(width, length * 0.2);
+            double w = std::min(width, length * 0.15);
             auto x = vsg::normalize(vsg::cross(z, side)) * w;
             auto y = vsg::cross(z, x);
             auto middle = start + direction * 0.2;
@@ -199,37 +202,88 @@ int main(int argc, char** argv)
         auto fixedTime = arguments.value(-1.0, "--time");
         bool showSkeleton = !arguments.read("--no-skeleton");
         auto direction = arguments.value(vsg::dvec3(0.5, -1.0, 0.3), "--from");
-        auto zoom = arguments.value(1.0, "--zoom");
+        auto zoom = arguments.value(0.0, "--zoom");
 
-        std::vector<std::pair<std::string, vsg::ref_ptr<vsg::ReaderWriter>>> readers;
-        std::string name;
-        while (arguments.read("--reader", name))
-        {
-            if (name == "assimp")
-                readers.emplace_back(name, vsgXchange::assimp::create());
-            else if (name == "gltf")
-                readers.emplace_back(name, vsgXchange::gltf::create());
-            else
-            {
-                std::cout << "Unknown reader " << name << ", use assimp or gltf." << std::endl;
-                return 1;
-            }
-        }
+        auto caseName = arguments.value<std::string>("", "--case");
+
+        auto readerName = arguments.value<std::string>("", "--reader");
+        bool split = !arguments.read("--no-split");
 
         if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
 
-        if (argc < 2)
-        {
-            std::cout << "Please specify a skinned model on the command line." << std::endl;
-            return 1;
-        }
+        auto createReadOptions = [&]() {
+            auto readOptions = vsg::Options::create(*options);
+            readOptions->sharedObjects = vsg::SharedObjects::create();
+            if (readerName == "assimp")
+                readOptions->readerWriters = {vsgXchange::assimp::create(), vsgXchange::images::create()};
+            else if (readerName == "gltf")
+                readOptions->readerWriters = {vsgXchange::gltf::create(), vsgXchange::images::create()};
+            else
+                throw vsg::Exception{"unknown reader " + readerName + ", use assimp or gltf"};
+            return readOptions;
+        };
 
-        vsg::Path filename = argv[1];
-        if (readers.empty())
+        auto readGLB = [&](const std::string& file) {
+            auto readOptions = createReadOptions();
+            readOptions->extensionHint = ".glb";
+            std::istringstream input(file);
+            auto node = vsg::read_cast<vsg::Node>(input, readOptions);
+            if (!node) throw vsg::Exception{"could not read the binary glTF"};
+            return node;
+        };
+
+        // the nodes shown by each view
+        std::vector<std::vector<vsg::ref_ptr<vsg::Node>>> views;
+
+        auto cases = createTestCases();
+        if (!caseName.empty())
         {
-            readers.emplace_back("assimp", vsgXchange::assimp::create());
-            auto ext = vsg::lowerCaseFileExtension(filename);
-            if (ext == ".gltf" || ext == ".glb") readers.emplace_back("gltf", vsgXchange::gltf::create());
+            auto itr = cases.find(caseName);
+            if (itr == cases.end()) throw vsg::Exception{"unknown case " + caseName};
+
+            auto& test = itr->second;
+            if (readerName.empty()) readerName = test.reader;
+
+            views.resize(2);
+            views[0].push_back(readGLB(createGLB(test.problem)));
+            for (auto& model : test.solution) views[1].push_back(readGLB(createGLB(model)));
+
+            std::cout << readerName << " : " << test.description << std::endl;
+            std::cout << "    left : one file, right : how it should look, the meshes in files of their own" << std::endl;
+            if (zoom == 0.0) zoom = 0.4; // the meshes are much wider than the skeleton
+            windowTraits->windowTitle = caseName + " (" + readerName + ") left: one file, right: how it should look";
+        }
+        else
+        {
+            if (argc < 2)
+            {
+                std::cout << "Please specify a skinned model on the command line, or --case with one of:" << std::endl;
+                for (auto& [testName, test] : cases) std::cout << "    " << testName << " : " << test.description << std::endl;
+                return 1;
+            }
+
+            vsg::Path filename = argv[1];
+            if (readerName.empty()) readerName = "assimp";
+
+            auto node = vsg::read_cast<vsg::Node>(filename, createReadOptions());
+            if (!node) throw vsg::Exception{"could not read " + filename.string()};
+            views.push_back({node});
+
+            std::cout << readerName << " : " << filename << std::endl;
+            windowTraits->windowTitle = filename.string() + " (" + readerName + ")";
+
+            if (split && vsg::lowerCaseFileExtension(filename) == ".glb")
+            {
+                std::ifstream input(vsg::findFile(filename, options), std::ios::binary);
+                std::stringstream contents;
+                contents << input.rdbuf();
+
+                views.emplace_back();
+                for (auto& file : splitGLB(contents.str())) views.back().push_back(readGLB(file));
+
+                std::cout << "    left : the file, right : split into " << views.back().size() << " files" << std::endl;
+                windowTraits->windowTitle += " left: the file, right: split into files with one skin each";
+            }
         }
 
         struct Model
@@ -242,17 +296,15 @@ int main(int argc, char** argv)
         };
         std::vector<Model> models;
 
+        if (zoom == 0.0) zoom = 0.7;
+
         auto ambientLight = vsg::AmbientLight::create();
-        ambientLight->intensity = 1.0f;
+        ambientLight->intensity = 0.4f;
 
-        for (auto& [readerName, reader] : readers)
+        for (auto& nodes : views)
         {
-            auto readOptions = vsg::Options::create(*options);
-            readOptions->readerWriters = {reader, vsgXchange::images::create()};
-
-            auto node = vsg::read_cast<vsg::Node>(filename, readOptions);
-            std::cout << readerName << " : " << (node ? "" : "could not read ") << filename << std::endl;
-            if (!node) continue;
+            auto node = vsg::Group::create();
+            for (auto& child : nodes) node->addChild(child);
 
             // only play the first animation of each group
             vsg::FindAnimations findAnimations;

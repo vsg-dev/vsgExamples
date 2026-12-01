@@ -1,23 +1,41 @@
 # vsgskinning
 
-Shows a skinned model with its skeleton drawn on top, to check what the readers of vsgXchange set up for skinning. A glTF model is loaded twice and shown side by side: the assimp reader on the left, the gltf reader on the right. Other models are only loaded with the assimp reader.
+Shows problems of the vsgXchange readers with skinned models, side by side with how the model should look. The skeletons are drawn on top:
 
-    vsgskinning model.glb
-    vsgskinning model.glb --reader assimp   # only one reader, the option can be repeated
+- the bones are drawn where the animated scene graph places the joints. A mesh that isn't on its bones is skinned with the wrong matrices.
+- green bones are updated by a `JointSampler`, red ones aren't reached from any `JointSampler::subgraph` so their meshes don't follow the animation. The counts are printed for each view.
 
-How to read it:
+## Real models
 
-- the bones are drawn where the animated scene graph places the joints. A mesh that isn't on its bones has wrong `JointSampler::offsetMatrices`.
-- green bones are updated by a `JointSampler`, red ones aren't reached from any `JointSampler::subgraph` so their meshes don't follow the animation. The counts are printed for each reader.
+    vsgskinning YetiSmall.glb                # assimp reader
+    vsgskinning Soldier.glb --reader gltf
 
-Models that show problems with the assimp reader of vsgXchange ca98e6c:
+The left view shows the file as the reader loads it. For the right view the test splits a .glb file into files with the meshes of one skin each, and one with the meshes without a skin, and loads these with the same reader. They don't have the problems below, so this is how the model should look. When the reader is fixed both views are the same. `--no-split` only shows the file, as it is for other formats.
 
-| model | problem |
-|---|---|
-| [YetiSmall.glb](https://github.com/BabylonJS/Assets/blob/master/meshes/YetiSmall.glb) (needs Draco) | the meshes have different bones, 33 of 67 offset matrices are wrong |
-| [Soldier.glb](https://github.com/mrdoob/three.js/blob/dev/examples/models/gltf/Soldier.glb) | the same, 2 of 49 offset matrices are wrong, use `--reader assimp` |
-| [CarbonFrameBike.glb](https://github.com/mrdoob/three.js/blob/dev/examples/models/gltf/CarbonFrameBike.glb) (needs Draco) | four skeletons, only 18 of 55 joints are updated |
+| model | reader | problem | pull request |
+|---|---|---|---|
+| [YetiSmall.glb](https://github.com/BabylonJS/Assets/blob/master/meshes/YetiSmall.glb) (Draco) | assimp | the meshes have different bones, 33 of 67 offset matrices are wrong | vsgXchange#266 |
+| [Soldier.glb](https://github.com/mrdoob/three.js/blob/dev/examples/models/gltf/Soldier.glb) | assimp | the same, 2 of 49 offset matrices are wrong | vsgXchange#266 |
+| [CarbonFrameBike.glb](https://github.com/mrdoob/three.js/blob/dev/examples/models/gltf/CarbonFrameBike.glb) (Draco), try `--time 0.05 --from 0.2 -1 0.1` | assimp | four skeletons, only 18 of 55 joints are updated and two hoses lie on the floor, needs #268 to be drawn and #266 for the offset matrices | vsgXchange#267 |
+| [ScatterAnemone.glb](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ScatterAnemone) | assimp | meshes without bones get a pipeline that needs joint arrays, nothing is drawn (VUID-VkGraphicsPipelineCreateInfo-Input-07904). Also needs #266 | vsgXchange#268 |
+| Soldier.glb | gltf | two skins share joints, crashes | vsgXchange#269 |
+| [RecursiveSkeletons.glb](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/RecursiveSkeletons) | gltf | the same, and the skins share their mesh and material. The nested skeletons are wrong in both views | vsgXchange#268, vsgXchange#269 |
 
-The bike also has meshes without bones. The assimp reader sets up skinning for all the materials of a scene that has bones, so these meshes get a pipeline that expects joint vertex arrays (VUID-VkGraphicsPipelineCreateInfo-Input-07904), on some drivers nothing is drawn. The counts are printed anyway.
+The models marked with Draco need assimp built with Draco.
 
-Other options: `--time <seconds>` (show this moment of the animation), `--no-skeleton`, `--from <x> <y> <z>` (direction the models are seen from), `--zoom <factor>`, `-f <numFrames>` (-1 by default, to run until the window is closed) and the standard window options.
+## Generated models
+
+    vsgskinning --case different-bones
+
+These need no files and have one problem each.
+
+| case | reader | model | pull request |
+|---|---|---|---|
+| `different-bones` | assimp | two meshes with their joints in a different order | vsgXchange#266 |
+| `several-roots` | assimp | one skin with two trees of joints | vsgXchange#267 |
+| `rigid-mesh` | assimp | a mesh without joints in a model that has joints | vsgXchange#268 |
+| `shared-joints` | gltf | two skins that share joints but number them differently | vsgXchange#269 |
+
+## Other options
+
+`--reader <assimp|gltf>`, `--time <seconds>` (show this moment of the animation), `--no-skeleton`, `--from <x> <y> <z>` (direction the models are seen from), `--zoom <factor>`, `-f <numFrames>` (-1 by default, to run until the window is closed) and the standard window options.
