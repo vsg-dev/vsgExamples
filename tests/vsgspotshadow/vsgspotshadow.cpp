@@ -1,7 +1,9 @@
 // Spot light shadows on PBR materials: run as is (no shadow), then with --fix.
 #include <vsg/all.h>
 
+#include <atomic>
 #include <iostream>
+#include <mutex>
 #include <string>
 
 // Flip the inverted cone check in the pbr fragment shader (phong already uses '<').
@@ -143,6 +145,85 @@ vsg::ref_ptr<vsg::Node> createTransformScene(bool pbr, const std::string& lightC
     return scene;
 }
 
+// Paged terrain with a spot light that is far away from the camera, see createPagedScene().
+constexpr int numTiles = 32;
+constexpr double tileSize = 100.0;
+
+// Create the high resolution tiles and count them.
+class TileReader : public vsg::Inherit<vsg::ReaderWriter, TileReader>
+{
+public:
+    explicit TileReader(vsg::ref_ptr<vsg::Builder> in_builder) :
+        builder(in_builder) {}
+
+    vsg::ref_ptr<vsg::Node> createTile(int x, int y, const vsg::vec4& color) const
+    {
+        vsg::GeometryInfo tile;
+        tile.position.set(static_cast<float>((x + 0.5 - numTiles / 2) * tileSize), static_cast<float>((y + 0.5 - numTiles / 2) * tileSize), -0.1f);
+        tile.dx.set(static_cast<float>(tileSize), 0.0f, 0.0f);
+        tile.dy.set(0.0f, static_cast<float>(tileSize), 0.0f);
+        tile.dz.set(0.0f, 0.0f, 0.2f);
+        tile.color = color;
+
+        std::scoped_lock lock(mutex);
+        return builder->createBox(tile);
+    }
+
+    vsg::ref_ptr<vsg::Object> read(const vsg::Path& filename, vsg::ref_ptr<const vsg::Options>) const override
+    {
+        int index = std::stoi(filename.string());
+        ++numRead;
+        return createTile(index % numTiles, index / numTiles, vsg::vec4(1.0f, 0.6f, 0.2f, 1.0f));
+    }
+
+    mutable std::atomic_int numRead{0};
+
+protected:
+    vsg::ref_ptr<vsg::Builder> builder;
+    mutable std::mutex mutex;
+};
+
+// A 3.2km x 3.2km ground of PagedLOD tiles, seen from 300m above. The spot light in the middle of the ground is 500m
+// away from the camera and shadows are limited to 60m, so there is nothing in view that the light could shadow. Only the
+// tiles close to the camera are required in high resolution, the light should not change how many that are.
+vsg::ref_ptr<vsg::Node> createPagedScene(bool shadows, vsg::ref_ptr<TileReader>& tileReader)
+{
+    tileReader = TileReader::create(vsg::Builder::create());
+
+    auto options = vsg::Options::create();
+    options->add(tileReader);
+
+    auto scene = vsg::Group::create();
+    for (int i = 0; i < numTiles * numTiles; ++i)
+    {
+        int x = i % numTiles;
+        int y = i / numTiles;
+
+        auto plod = vsg::PagedLOD::create();
+        plod->bound.set((x + 0.5 - numTiles / 2) * tileSize, (y + 0.5 - numTiles / 2) * tileSize, 0.0, tileSize * 0.71);
+        plod->children[0] = vsg::PagedLOD::Child{0.3, {}};
+        plod->children[1] = vsg::PagedLOD::Child{0.0, tileReader->createTile(x, y, vsg::vec4(0.6f, 0.6f, 0.6f, 1.0f))};
+        plod->filename = std::to_string(i);
+        plod->options = options;
+        scene->addChild(plod);
+    }
+
+    auto ambient = vsg::AmbientLight::create();
+    ambient->intensity = 0.5f;
+    scene->addChild(ambient);
+
+    auto spot = vsg::SpotLight::create();
+    spot->position.set(0.0, 0.0, 8.0);
+    spot->direction.set(0.0, 0.0, -1.0);
+    spot->innerAngle = vsg::radians(30.0);
+    spot->outerAngle = vsg::radians(45.0);
+    spot->intensity = 100.0f;
+    if (shadows) spot->shadowSettings = vsg::HardShadows::create(1);
+    scene->addChild(spot);
+
+    return scene;
+}
+
 int main(int argc, char** argv)
 {
     vsg::CommandLine arguments(&argc, argv);
@@ -152,8 +233,17 @@ int main(int argc, char** argv)
     std::string lightCase = "b";
     bool transform = arguments.read("--case", lightCase);
 
+    bool paged = arguments.read("--paged");
+    bool shadows = !arguments.read("--no-shadows");
+    int numFrames = arguments.value(-1, "-f");
+
+    vsg::ref_ptr<TileReader> tileReader;
     vsg::ref_ptr<vsg::Node> scene;
-    if (transform)
+    if (paged)
+    {
+        scene = createPagedScene(shadows, tileReader);
+    }
+    else if (transform)
     {
         scene = createTransformScene(pbr, lightCase);
     }
@@ -166,17 +256,29 @@ int main(int argc, char** argv)
 
     auto window = vsg::Window::create(vsg::WindowTraits::create(1024, 768, "spot shadow"));
     auto lookAt = vsg::LookAt::create(vsg::dvec3(0.0, -14.0, 10.0), vsg::dvec3(0.0, 0.0, 0.0), vsg::dvec3(0.0, 0.0, 1.0));
-    auto perspective = vsg::Perspective::create(45.0, 1024.0 / 768.0, 0.1, 100.0);
+    if (paged) lookAt->eye.set(0.0, -400.0, 300.0);
+    auto perspective = vsg::Perspective::create(45.0, 1024.0 / 768.0, 0.1, paged ? 2000.0 : 100.0);
     auto camera = vsg::Camera::create(perspective, lookAt, vsg::ViewportState::create(window->extent2D()));
 
     auto viewer = vsg::Viewer::create();
     viewer->addWindow(window);
     viewer->addEventHandlers({vsg::CloseHandler::create(viewer), vsg::Trackball::create(camera)});
-    viewer->assignRecordAndSubmitTaskAndPresentation({vsg::createCommandGraphForView(window, camera, scene)});
+
+    auto view = vsg::View::create(camera, scene);
+    view->addChild(vsg::createHeadlight());
+    if (paged) view->viewDependentState->maxShadowDistance = 60.0;
+    viewer->assignRecordAndSubmitTaskAndPresentation({vsg::CommandGraph::create(window, vsg::RenderGraph::create(window, view))});
     viewer->compile();
 
-    while (viewer->advanceToNextFrame())
+    int numReported = -1;
+    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
     {
+        if (paged && viewer->getFrameStamp()->frameCount % 100 == 0 && numReported != tileReader->numRead)
+        {
+            numReported = tileReader->numRead;
+            std::cout << "high resolution tiles read: " << numReported << " of " << numTiles * numTiles << std::endl;
+        }
+
         viewer->handleEvents();
         viewer->update();
         viewer->recordAndSubmit();
