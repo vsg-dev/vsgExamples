@@ -1,4 +1,5 @@
 #include <vsg/core/Inherit.h>
+#include <list>
 
 namespace Markdown
 {
@@ -30,6 +31,8 @@ namespace Markdown
 
     struct Item : public vsg::Inherit<vsg::Object, Item>
     {
+        using vsg::Object::accept;
+
         virtual void accept(DocumentVisitor& visitor) { visitor.apply(*this); }
     };
 

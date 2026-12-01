@@ -11,26 +11,33 @@ public:
     {
         using value_type = typename A::value_type;
         float r_mult = 1.0f / static_cast<float>(image.height() - 1);
-        float r_offset = 0.5f + sin(value) * 0.25f;
+        float r_offset = 0.5f + static_cast<float>(sin(value)) * 0.25f;
 
         float c_mult = 1.0f / static_cast<float>(image.width() - 1);
-        float c_offset = 0.5f + cos(value) * 0.25f;
+        float c_offset = 0.5f + static_cast<float>(cos(value)) * 0.25f;
 
-        for (size_t r = 0; r < image.height(); ++r)
+        for (uint32_t r = 0; r < image.height(); ++r)
         {
             float r_ratio = static_cast<float>(r) * r_mult;
             value_type* ptr = &image.at(0, r);
-            for (size_t c = 0; c < image.width(); ++c)
+            for (uint32_t c = 0; c < image.width(); ++c)
             {
                 float c_ratio = static_cast<float>(c) * c_mult;
 
                 float intensity = 0.5f - ((r_ratio - r_offset) * (r_ratio - r_offset)) + ((c_ratio - c_offset) * (c_ratio - c_offset));
 
-                ptr->r = intensity * intensity;
-                ptr->g = intensity;
-                ptr->b = intensity;
+                if constexpr (std::is_same_v<value_type, float>)
+                {
+                    (*ptr) = intensity * intensity;
+                }
+                else
+                {
+                    ptr->r = intensity * intensity;
+                    ptr->g = intensity;
+                    ptr->b = intensity;
 
-                if constexpr (std::is_same_v<value_type, vsg::vec4>) ptr->a = 1.0f;
+                    if constexpr (std::is_same_v<value_type, vsg::vec4>) ptr->a = 1.0f;
+                }
 
                 ++ptr;
             }
@@ -56,16 +63,7 @@ int main(int argc, char** argv)
     // set up defaults and read command line arguments to override them
     vsg::CommandLine arguments(&argc, argv);
 
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    windowTraits->synchronizationLayer = arguments.read("--sync");
-    if (arguments.read("--IMMEDIATE")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
-    if (arguments.read("--double-buffer")) windowTraits->swapchainPreferences.imageCount = 2;
-    if (arguments.read("--triple-buffer")) windowTraits->swapchainPreferences.imageCount = 3; // default
-    arguments.read("--window", windowTraits->width, windowTraits->height);
-    arguments.read("--screen", windowTraits->screenNum);
-    arguments.read("--display", windowTraits->display);
+    auto windowTraits = vsg::WindowTraits::create(arguments);
     if (arguments.read("-t"))
     {
         windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
@@ -74,6 +72,7 @@ int main(int argc, char** argv)
     }
     auto numFrames = arguments.value(-1, "-f");
     auto workgroupSize = arguments.value(32, "-w");
+    auto nestedCommandGraph = arguments.read({"-n", "--nested"});
 
     if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
 
@@ -112,7 +111,7 @@ int main(int argc, char** argv)
 
     // add event handlers
     viewer->addEventHandler(vsg::Trackball::create(camera));
-    viewer->addEventHandlers({vsg::CloseHandler::create(viewer)});
+    viewer->addEventHandler(vsg::CloseHandler::create(viewer));
 
     // setup texture source image data
     vsg::ref_ptr<vsg::Data> textureData = vsg::vec3Array2D::create(256, 256);
@@ -286,7 +285,7 @@ int main(int argc, char** argv)
         postCopyBarrier->srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
         postCopyBarrier->dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
         postCopyBarrier->oldLayout = VK_IMAGE_LAYOUT_GENERAL;
-        postCopyBarrier->newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        postCopyBarrier->newLayout = VK_IMAGE_LAYOUT_GENERAL;
         postCopyBarrier->srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         postCopyBarrier->dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         postCopyBarrier->image = image;
@@ -296,9 +295,14 @@ int main(int argc, char** argv)
         postCopyBarrier->subresourceRange.levelCount = 1;
         postCopyBarrier->subresourceRange.baseMipLevel = 0;
 
-        auto postCopyBarrierCmd = vsg::PipelineBarrier::create(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, 0, postCopyBarrier);
+        auto postCopyBarrierCmd = vsg::PipelineBarrier::create(VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, postCopyBarrier);
 
-        int computeQueueFamily = physicalDevice->getQueueFamily(VK_QUEUE_COMPUTE_BIT);
+        auto graphics_commandGraph = vsg::CommandGraph::create(window);
+        graphics_commandGraph->addChild(vsg::createRenderGraphForView(window, camera, scenegraph));
+
+        // to use a different queue family, we need to use VK_SHARING_MODE_CONCURRENT with queueFamilyIndices for VkImage, or implement a queue family ownership transfer with an ImageMemoryBarrier
+        //int computeQueueFamily = physicalDevice->getQueueFamily(VK_QUEUE_COMPUTE_BIT);
+        int computeQueueFamily = graphics_commandGraph->queueFamily;
         auto compute_commandGraph = vsg::CommandGraph::create(device, computeQueueFamily);
 
         compute_commandGraph->addChild(preCopyBarrierCmd);
@@ -307,10 +311,17 @@ int main(int argc, char** argv)
         compute_commandGraph->addChild(vsg::Dispatch::create(uint32_t(ceil(float(width) / float(workgroupSize))), uint32_t(ceil(float(height) / float(workgroupSize))), 1));
         compute_commandGraph->addChild(postCopyBarrierCmd);
 
-        auto graphics_commandGraph = vsg::CommandGraph::create(window);
-        graphics_commandGraph->addChild(vsg::createRenderGraphForView(window, camera, scenegraph));
-
-        viewer->assignRecordAndSubmitTaskAndPresentation({compute_commandGraph, graphics_commandGraph});
+        if (nestedCommandGraph)
+        {
+            std::cout << "Using nested CommandGraphs, with the compute CommandGraph added as a child of the graphics CommandGraph." << std::endl;
+            compute_commandGraph->submitOrder = -1; // make sure the compute_commandGraph is placed before the graphics_commandGraph when it's submitted to the VkQueue.
+            graphics_commandGraph->addChild(compute_commandGraph);
+            viewer->assignRecordAndSubmitTaskAndPresentation({graphics_commandGraph});
+        }
+        else
+        {
+            viewer->assignRecordAndSubmitTaskAndPresentation({compute_commandGraph, graphics_commandGraph});
+        }
     }
 
     // compile the Vulkan objects

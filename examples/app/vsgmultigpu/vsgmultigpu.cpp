@@ -12,7 +12,7 @@ vsg::ref_ptr<vsg::Node> createScene(const vsg::Path& filename, vsg::ref_ptr<vsg:
 {
     if (filename)
     {
-        std::cout<<"createScene("<<filename<<", "<<options<<")"<<std::endl;
+        std::cout << "createScene(" << filename << ", " << options << ")" << std::endl;
         return vsg::read_cast<vsg::Node>(filename, options);
     }
 
@@ -143,11 +143,10 @@ vsg::ref_ptr<vsg::Node> createScene(const vsg::Path& filename, vsg::ref_ptr<vsg:
 
 int main(int argc, char** argv)
 {
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "vsgmultigpu";
-
     // set up defaults and read command line arguments to override them
     vsg::CommandLine arguments(&argc, argv);
+
+    auto windowTraits = vsg::WindowTraits::create(arguments);
 
     // set up vsg::Options to pass in filepaths, ReaderWriters and other IO related options to use when reading and writing files.
     auto options = vsg::Options::create();
@@ -161,12 +160,6 @@ int main(int argc, char** argv)
 
     options->readOptions(arguments);
 
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    if (arguments.read("--IMMEDIATE")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
-    if (arguments.read("--FIFO")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_FIFO_KHR;
-    if (arguments.read("--FIFO_RELAXED")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_FIFO_RELAXED_KHR;
-    if (arguments.read("--MAILBOX")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_MAILBOX_KHR;
     if (arguments.read({"-t", "--test"}))
     {
         windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
@@ -178,13 +171,9 @@ int main(int argc, char** argv)
         windowTraits->width = 192, windowTraits->height = 108;
         windowTraits->decoration = false;
     }
-    if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-    if (arguments.read({"--no-frame", "--nf"})) windowTraits->decoration = false;
-    if (arguments.read("--or")) windowTraits->overrideRedirect = true;
-    arguments.read("--display", windowTraits->display);
+
     auto numFrames = arguments.value(-1, "-f");
-    auto pathFilename = arguments.value(std::string(), "-p");
+    auto pathFilename = arguments.value<vsg::Path>("", "-p");
     auto horizonMountainHeight = arguments.value(-1.0, "--hmh");
     auto powerWall = arguments.read({"--power-wall", "--pw"});
     auto sharedScene = !arguments.read({"--no-shared"});
@@ -322,45 +311,43 @@ int main(int argc, char** argv)
     }
     else if (affinity)
     {
+        std::cout << "vsg::setAffinity(";
+        for (auto cpu_num : affinity.cpus)
+        {
+            std::cout << " " << cpu_num;
+        }
+        std::cout << " )" << std::endl;
+
         vsg::setAffinity(affinity);
     }
-
 
     // add close handler to respond to the close window button and pressing escape
     viewer->addEventHandler(vsg::CloseHandler::create(viewer));
 
-    if (pathFilename.empty())
+    if (pathFilename)
     {
-        auto trackball = vsg::Trackball::create(master_camera);
-
-        int32_t x = 0;
-        int32_t y = 0;
-        uint32_t width = 0;
-        uint32_t height = 0;
-
-        for(auto& window : viewer->windows())
-        {
-            trackball->addWindow(window, vsg::ivec2(width, 0));
-            width += window->extent2D().width;
-            if (window->extent2D().height > height) height = window->extent2D().height;
-        }
-
-        master_camera->viewportState = vsg::ViewportState::create(x, y, width, height);
-
-        viewer->addEventHandler(trackball);
+        auto cameraAnimation = vsg::CameraAnimationHandler::create(master_camera, pathFilename, options);
+        viewer->addEventHandler(cameraAnimation);
+        if (cameraAnimation->animation) cameraAnimation->play();
     }
-    else
+
+    auto trackball = vsg::Trackball::create(master_camera);
+
+    int32_t x = 0;
+    int32_t y = 0;
+    uint32_t width = 0;
+    uint32_t height = 0;
+
+    for (auto& window : viewer->windows())
     {
-        auto animationPath = vsg::read_cast<vsg::AnimationPath>(pathFilename, options);
-        if (!animationPath)
-        {
-            std::cout<<"Warning: unable to read animation path : "<<pathFilename<<std::endl;
-            return 1;
-        }
-        auto aph = vsg::AnimationPathHandler::create(master_camera, animationPath, viewer->start_point());
-        aph->printFrameStatsToConsole = true;
-        viewer->addEventHandler(aph);
+        trackball->addWindow(window, vsg::ivec2(width, 0));
+        width += window->extent2D().width;
+        if (window->extent2D().height > height) height = window->extent2D().height;
     }
+
+    master_camera->viewportState = vsg::ViewportState::create(x, y, width, height);
+
+    viewer->addEventHandler(trackball);
 
     viewer->compile();
 

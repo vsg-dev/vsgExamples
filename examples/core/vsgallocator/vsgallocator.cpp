@@ -9,53 +9,42 @@
 #include <iostream>
 #include <thread>
 
-class CustomAllocator : public vsg::Allocator
+class StdAllocator : public vsg::Allocator
 {
 public:
-
-    CustomAllocator(std::unique_ptr<Allocator> in_nestedAllocator = {}) :
+    StdAllocator(std::unique_ptr<Allocator> in_nestedAllocator = {}) :
         vsg::Allocator(std::move(in_nestedAllocator))
     {
-        if (memoryTracking & vsg::MEMORY_TRACKING_REPORT_ACTIONS)
-        {
-            std::cout<<"CustomAllocator()"<<this<<std::endl;
-        }
     }
 
-    ~CustomAllocator()
+    ~StdAllocator()
     {
-        if (memoryTracking & vsg::MEMORY_TRACKING_REPORT_ACTIONS)
-        {
-            std::cout<<"~CustomAllocator() "<<this<<std::endl;
-        }
     }
 
     void report(std::ostream& out) const override
     {
-        std::cout<<"CustomAllocator::report() "<<allocatorMemoryBlocks.size()<<std::endl;
-        vsg::Allocator::report(out);
+        out << "StdAllocator::report() " << std::endl;
     }
 
-    void* allocate(std::size_t size, vsg::AllocatorAffinity allocatorAffinity = vsg::ALLOCATOR_AFFINITY_OBJECTS) override
+    void* allocate(std::size_t size, vsg::AllocatorAffinity) override
     {
-        void* ptr = Allocator::allocate(size, allocatorAffinity);
-        if (memoryTracking & vsg::MEMORY_TRACKING_REPORT_ACTIONS)
-        {
-            std::cout<<"CustomAllocator::allocate("<<size<<", "<<allocatorAffinity<<") ptr = "<<ptr<<std::endl;
-        }
-        return ptr;
+        return operator new(size); //, std::align_val_t{default_alignment});
     }
 
     bool deallocate(void* ptr, std::size_t size) override
     {
-        if (memoryTracking & vsg::MEMORY_TRACKING_REPORT_ACTIONS)
-        {
-            std::cout<<"CustomAllocator::deallocate("<<ptr<<")"<<std::endl;
-        }
-        return Allocator::deallocate(ptr, size);
-    }
-};
+        if (nestedAllocator && nestedAllocator->deallocate(ptr, size)) return true;
 
+        operator delete(ptr); //, std::align_val_t{default_alignment});
+        return true;
+    }
+
+    size_t deleteEmptyMemoryBlocks() override { return 0; }
+    size_t totalAvailableSize() const override { return 0; }
+    size_t totalReservedSize() const override { return 0; }
+    size_t totalMemorySize() const override { return 0; }
+    void setBlockSize(vsg::AllocatorAffinity, size_t) {}
+};
 
 struct SceneStatistics : public vsg::Inherit<vsg::ConstVisitor, SceneStatistics>
 {
@@ -63,25 +52,13 @@ struct SceneStatistics : public vsg::Inherit<vsg::ConstVisitor, SceneStatistics>
 
     void report(std::ostream& out)
     {
-        for(auto& [str, count] : objectCounts) out<<"  "<<str<<" "<<count<<std::endl;
+        for (auto& [str, count] : objectCounts) out << "  " << str << " " << count << std::endl;
     }
 
     void apply(const vsg::Node& node) override
     {
         ++objectCounts[node.className()];
         node.traverse(*this);
-    }
-
-    void apply(const vsg::StateGroup& stateGroup) override
-    {
-        ++objectCounts[stateGroup.className()];
-
-        for(auto& sc : stateGroup.stateCommands)
-        {
-            sc->accept(*this);
-        }
-
-        stateGroup.traverse(*this);
     }
 };
 
@@ -91,13 +68,15 @@ int main(int argc, char** argv)
     vsg::CommandLine arguments(&argc, argv);
 
     // Allocaotor related command line settings
-    if (arguments.read("--custom")) vsg::Allocator::instance().reset(new CustomAllocator(std::move(vsg::Allocator::instance())));
-    if (int mt; arguments.read({"--memory-tracking", "--mt"}, mt)) vsg::Allocator::instance()->setMemoryTracking(mt);
+    if (size_t alignment; arguments.read("--alignment", alignment)) vsg::Allocator::instance().reset(new vsg::IntrusiveAllocator(std::move(vsg::Allocator::instance()), alignment));
+    if (arguments.read("--std")) vsg::Allocator::instance().reset(new StdAllocator(std::move(vsg::Allocator::instance())));
     if (int type; arguments.read("--allocator", type)) vsg::Allocator::instance()->allocatorType = vsg::AllocatorType(type);
-    if (int  type; arguments.read("--blocks", type)) vsg::Allocator::instance()->memoryBlocksAllocatorType = vsg::AllocatorType(type);
     if (size_t objectsBlockSize; arguments.read("--objects", objectsBlockSize)) vsg::Allocator::instance()->setBlockSize(vsg::ALLOCATOR_AFFINITY_OBJECTS, objectsBlockSize);
     if (size_t nodesBlockSize; arguments.read("--nodes", nodesBlockSize)) vsg::Allocator::instance()->setBlockSize(vsg::ALLOCATOR_AFFINITY_NODES, nodesBlockSize);
     if (size_t dataBlockSize; arguments.read("--data", dataBlockSize)) vsg::Allocator::instance()->setBlockSize(vsg::ALLOCATOR_AFFINITY_DATA, dataBlockSize);
+
+    bool validateAllocator = arguments.read("--validate");
+    auto intrusiveAllocator = dynamic_cast<vsg::IntrusiveAllocator*>(&(*vsg::Allocator::instance()));
 
     double loadDuration = 0.0;
     double frameRate = 0.0;
@@ -105,6 +84,8 @@ int main(int argc, char** argv)
 
     try
     {
+        auto windowTraits = vsg::WindowTraits::create(arguments);
+
         // set up vsg::Options to pass in filepaths, ReaderWriters and other IO related options to use when reading and writing files.
         auto options = vsg::Options::create();
         options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
@@ -115,25 +96,14 @@ int main(int argc, char** argv)
         options->add(vsgXchange::all::create());
 #endif
 
-        arguments.read(options);
-
-        auto windowTraits = vsg::WindowTraits::create();
-        windowTraits->windowTitle = "vsgallocator";
-        windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-        windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
+        options->readOptions(arguments);
 
         if (arguments.read("--so"))
         {
             options->sharedObjects = vsg::SharedObjects::create();
-            std::cout<<"Assigned vsg::SharedObjects "<<options->sharedObjects<<std::endl;
+            std::cout << "Assigned vsg::SharedObjects " << options->sharedObjects << std::endl;
         }
 
-        if (arguments.read("--double-buffer")) windowTraits->swapchainPreferences.imageCount = 2;
-        if (arguments.read("--triple-buffer")) windowTraits->swapchainPreferences.imageCount = 3; // default
-        if (arguments.read("--IMMEDIATE")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
-        if (arguments.read("--FIFO")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_FIFO_KHR;
-        if (arguments.read("--FIFO_RELAXED")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_FIFO_RELAXED_KHR;
-        if (arguments.read("--MAILBOX")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_MAILBOX_KHR;
         if (arguments.read({"-t", "--test"}))
         {
             windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
@@ -145,17 +115,9 @@ int main(int argc, char** argv)
             windowTraits->width = 192, windowTraits->height = 108;
             windowTraits->decoration = false;
         }
-        if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-        if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-        if (arguments.read({"--no-frame", "--nf"})) windowTraits->decoration = false;
-        if (arguments.read("--or")) windowTraits->overrideRedirect = true;
-        if (arguments.read("--d32")) windowTraits->depthFormat = VK_FORMAT_D32_SFLOAT;
-        arguments.read("--screen", windowTraits->screenNum);
-        arguments.read("--display", windowTraits->display);
-        arguments.read("--samples", windowTraits->samples);
-        bool reportAtEndOfAllFrames = arguments.read("--report");
+
         auto numFrames = arguments.value(-1, "-f");
-        auto pathFilename = arguments.value(std::string(), "-p");
+        auto pathFilename = arguments.value<vsg::Path>("", "-p");
         auto loadLevels = arguments.value(0, "--load-levels");
         auto horizonMountainHeight = arguments.value(0.0, "--hmh");
         auto maxPagedLOD = arguments.value(0, "--maxPagedLOD");
@@ -218,14 +180,13 @@ int main(int argc, char** argv)
         // record the total time taken loading the scene graph
         loadDuration = std::chrono::duration<double, std::chrono::milliseconds::period>(vsg::clock::now() - startOfLoad).count();
 
-
         if (stats > 0)
         {
             auto startOfStats = vsg::clock::now();
 
             auto sceneStatistics = SceneStatistics::create();
 
-            for(size_t i=0; i<stats; ++i)
+            for (size_t i = 0; i < stats; ++i)
             {
                 sceneStatistics->objectCounts.clear();
                 vsg_scene->accept(*sceneStatistics);
@@ -233,10 +194,10 @@ int main(int argc, char** argv)
 
             auto statsDuration = std::chrono::duration<double, std::chrono::milliseconds::period>(vsg::clock::now() - startOfStats).count();
 
-            std::cout<<"Stats collection took "<<statsDuration<<"ms"<<" for "<<stats<<" traversals."<<std::endl;
+            std::cout << "Stats collection took " << statsDuration << "ms"
+                      << " for " << stats << " traversals." << std::endl;
             sceneStatistics->report(std::cout);
         }
-
 
         if (useViewer)
         {
@@ -277,23 +238,14 @@ int main(int argc, char** argv)
             // add close handler to respond to the close window button and pressing escape
             viewer->addEventHandler(vsg::CloseHandler::create(viewer));
 
-            if (pathFilename.empty())
+            if (pathFilename)
             {
-                viewer->addEventHandler(vsg::Trackball::create(camera, ellipsoidModel));
+                auto cameraAnimation = vsg::CameraAnimationHandler::create(camera, pathFilename, options);
+                viewer->addEventHandler(cameraAnimation);
+                if (cameraAnimation->animation) cameraAnimation->play();
             }
-            else
-            {
-                auto animationPath = vsg::read_cast<vsg::AnimationPath>(pathFilename, options);
-                if (!animationPath)
-                {
-                    std::cout<<"Warning: unable to read animation path : "<<pathFilename<<std::endl;
-                    return 1;
-                }
 
-                auto animationPathHandler = vsg::AnimationPathHandler::create(camera, animationPath, viewer->start_point());
-                animationPathHandler->printFrameStatsToConsole = true;
-                viewer->addEventHandler(animationPathHandler);
-            }
+            viewer->addEventHandler(vsg::Trackball::create(camera, ellipsoidModel));
 
             // if required preload specific number of PagedLOD levels.
             if (loadLevels > 0)
@@ -316,7 +268,7 @@ int main(int argc, char** argv)
             if (maxPagedLOD > 0)
             {
                 // set targetMaxNumPagedLODWithHighResSubgraphs after Viewer::compile() as it will assign any DatabasePager if required.
-                for(auto& task : viewer->recordAndSubmitTasks)
+                for (auto& task : viewer->recordAndSubmitTasks)
                 {
                     if (task->databasePager) task->databasePager->targetMaxNumPagedLODWithHighResSubgraphs = maxPagedLOD;
                 }
@@ -336,9 +288,12 @@ int main(int argc, char** argv)
 
                 viewer->present();
 
-                if (reportAtEndOfAllFrames)
+                if (validateAllocator && intrusiveAllocator)
                 {
-                    vsg::Allocator::instance()->report(std::cout);
+                    if (!intrusiveAllocator->validate())
+                    {
+                        vsg::warn("intrusiveAllocator->validate() failed test, frameCount = ", viewer->getFrameStamp()->frameCount);
+                    }
                 }
             }
 
@@ -349,7 +304,7 @@ int main(int argc, char** argv)
             }
         }
 
-        std::cout<<"\nBefore end of Viewer scope."<<std::endl;
+        std::cout << "\nBefore end of Viewer scope." << std::endl;
         vsg::Allocator::instance()->report(std::cout);
 
         // record the end of viewer scope
@@ -367,7 +322,7 @@ int main(int argc, char** argv)
 
     double releaseDuration = std::chrono::duration<double, std::chrono::milliseconds::period>(vsg::clock::now() - endOfViewerScope).count();
 
-    std::cout<<"\nAfter end of Viewer scope."<<std::endl;
+    std::cout << "\nAfter end of Viewer scope." << std::endl;
     vsg::Allocator::instance()->report(std::cout);
 
     // Optional call to delete any empty memory blocks, this won't normally be required in a VSG application, but if your memory usage goes up and down regularly and you want to free up memory
@@ -377,12 +332,12 @@ int main(int argc, char** argv)
     auto memoryDeleted = vsg::Allocator::instance()->deleteEmptyMemoryBlocks();
     double deleteDuration = std::chrono::duration<double, std::chrono::milliseconds::period>(vsg::clock::now() - beforeDelete).count();
 
-    std::cout<<"\nAfter delete of empty memory blocks, where "<<memoryDeleted<<" was freed."<<std::endl;
+    std::cout << "\nAfter delete of empty memory blocks, where " << memoryDeleted << " was freed." << std::endl;
     vsg::Allocator::instance()->report(std::cout);
 
-    std::cout << "\nload duration = " << loadDuration << "ms"<<std::endl;
-    std::cout << "release duration  = " << releaseDuration << "ms"<<std::endl;
-    std::cout << "delete duration  = " << deleteDuration << "ms"<<std::endl;
-    std::cout << "Average frame rate = " << frameRate << "fps"<<std::endl;
+    std::cout << "\nload duration = " << loadDuration << "ms" << std::endl;
+    std::cout << "release duration  = " << releaseDuration << "ms" << std::endl;
+    std::cout << "delete duration  = " << deleteDuration << "ms" << std::endl;
+    std::cout << "Average frame rate = " << frameRate << "fps" << std::endl;
     return 0;
 }

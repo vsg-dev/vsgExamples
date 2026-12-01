@@ -8,36 +8,27 @@
 
 int main(int argc, char** argv)
 {
+    // set up defaults and read command line arguments to override them
+    vsg::CommandLine arguments(&argc, argv);
+
+    auto windowTraits = vsg::WindowTraits::create(arguments);
+
     auto options = vsg::Options::create();
     options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
     options->sharedObjects = vsg::SharedObjects::create();
 
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "vsgbuilder";
-
     auto builder = vsg::Builder::create();
     builder->options = options;
-
-    // set up defaults and read command line arguments to override them
-    vsg::CommandLine arguments(&argc, argv);
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
 
     vsg::GeometryInfo geomInfo;
     geomInfo.dx.set(1.0f, 0.0f, 0.0f);
     geomInfo.dy.set(0.0f, 1.0f, 0.0f);
     geomInfo.dz.set(0.0f, 0.0f, 1.0f);
+    geomInfo.cullNode = arguments.read("--cull");
 
     vsg::StateInfo stateInfo;
 
-    arguments.read("--screen", windowTraits->screenNum);
-    arguments.read("--display", windowTraits->display);
     auto numFrames = arguments.value(-1, "-f");
-    if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-    if (arguments.read("--IMMEDIATE")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
-    if (arguments.read("--double-buffer")) windowTraits->swapchainPreferences.imageCount = 2;
-    if (arguments.read("--triple-buffer")) windowTraits->swapchainPreferences.imageCount = 3; // default
     if (arguments.read("-t"))
     {
         windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
@@ -47,12 +38,13 @@ int main(int argc, char** argv)
 
     if (arguments.read("--shared")) options->sharedObjects = vsg::SharedObjects::create();
 
-    auto outputFilename = arguments.value<std::string>("", "-o");
+    auto outputFilename = arguments.value<vsg::Path>("", "-o");
 
     bool floatColors = !arguments.read("--ubvec4-colors");
     stateInfo.wireframe = arguments.read("--wireframe");
     stateInfo.lighting = !arguments.read("--flat");
     stateInfo.two_sided = arguments.read("--two-sided");
+    stateInfo.greyscale = arguments.read("--greyscale");
 
     vsg::vec4 specularColor;
     bool hasSpecularColor = arguments.read("--specular", specularColor);
@@ -61,7 +53,7 @@ int main(int argc, char** argv)
     if (stateInfo.lighting && (hasDiffuseColor || hasSpecularColor))
     {
         builder->shaderSet = vsg::createPhongShaderSet(options);
-        if (auto& materialBinding = builder->shaderSet->getUniformBinding("material"))
+        if (auto& materialBinding = builder->shaderSet->getDescriptorBinding("material"))
         {
             auto mat = vsg::PhongMaterialValue::create();
             if (hasSpecularColor)
@@ -92,6 +84,7 @@ int main(int argc, char** argv)
     bool sphere = arguments.read("--sphere");
     bool heightfield = arguments.read("--hf");
     bool billboard = arguments.read("--billboard");
+    bool inherit = arguments.read("--inherit");
 
     if (!(box || sphere || cone || capsule || quad || cylinder || disk || heightfield))
     {
@@ -143,14 +136,14 @@ int main(int argc, char** argv)
                 stateInfo.billboard = true;
 
                 float w = std::pow(float(numVertices), 0.33f) * 2.0f * vsg::length(geomInfo.dx);
-                float scaleDistance = w*3.0;
+                float scaleDistance = w * 3.0f;
                 auto positions = vsg::vec4Array::create(numVertices);
                 geomInfo.positions = positions;
                 for (auto& v : *(positions))
                 {
                     v.set(w * (float(std::rand()) / float(RAND_MAX) - 0.5f),
-                        w * (float(std::rand()) / float(RAND_MAX) - 0.5f),
-                        w * (float(std::rand()) / float(RAND_MAX) - 0.5f), scaleDistance);
+                          w * (float(std::rand()) / float(RAND_MAX) - 0.5f),
+                          w * (float(std::rand()) / float(RAND_MAX) - 0.5f), scaleDistance);
                 }
 
                 radius += (0.5 * sqrt(3.0) * w);
@@ -165,8 +158,8 @@ int main(int argc, char** argv)
                 for (auto& v : *(positions))
                 {
                     v.set(w * (float(std::rand()) / float(RAND_MAX) - 0.5f),
-                        w * (float(std::rand()) / float(RAND_MAX) - 0.5f),
-                        w * (float(std::rand()) / float(RAND_MAX) - 0.5f));
+                          w * (float(std::rand()) / float(RAND_MAX) - 0.5f),
+                          w * (float(std::rand()) / float(RAND_MAX) - 0.5f));
                 }
 
                 radius += (0.5 * sqrt(3.0) * w);
@@ -176,6 +169,7 @@ int main(int argc, char** argv)
             {
                 if (floatColors)
                 {
+                    stateInfo.instance_colors_vec4 = true;
                     auto colors = vsg::vec4Array::create(numVertices);
                     geomInfo.colors = colors;
                     for (auto& c : *(colors))
@@ -185,6 +179,7 @@ int main(int argc, char** argv)
                 }
                 else
                 {
+                    stateInfo.instance_colors_vec4 = false;
                     auto colors = vsg::ubvec4Array::create(numVertices);
                     geomInfo.colors = colors;
                     for (auto& c : *(colors))
@@ -197,9 +192,19 @@ int main(int argc, char** argv)
 
         if (box)
         {
-            scene->addChild(builder->createBox(geomInfo, stateInfo));
+            auto node = builder->createBox(geomInfo, stateInfo);
             bound.add(geomInfo.position);
             geomInfo.position += geomInfo.dx * 1.5f;
+
+            if (auto sg = node.cast<vsg::StateGroup>(); sg && inherit)
+            {
+                options->inheritedState = sg->stateCommands;
+                scene = sg;
+            }
+            else
+            {
+                scene->addChild(node);
+            }
         }
 
         if (sphere)
@@ -256,7 +261,7 @@ int main(int argc, char** argv)
     }
 
     // write out scene if required
-    if (!outputFilename.empty())
+    if (outputFilename)
     {
         vsg::write(scene, outputFilename, options);
         return 0;

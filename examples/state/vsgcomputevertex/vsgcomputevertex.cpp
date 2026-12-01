@@ -7,6 +7,11 @@
 
 int main(int argc, char** argv)
 {
+    // set up defaults and read command line arguments to override them
+    vsg::CommandLine arguments(&argc, argv);
+
+    auto windowTraits = vsg::WindowTraits::create(arguments);
+
     auto options = vsg::Options::create();
 
     // set up search paths to shaders
@@ -17,14 +22,7 @@ int main(int argc, char** argv)
     options->add(vsgXchange::all::create());
 #endif
 
-    // set up defaults and read command line arguments to override them
-    vsg::CommandLine arguments(&argc, argv);
-
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    windowTraits->synchronizationLayer = arguments.read("--sync");
-    arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height);
+    auto numFrames = arguments.value(-1, "-f");
 
     if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
 
@@ -38,6 +36,9 @@ int main(int argc, char** argv)
         std::cout << "Could not create shaders." << std::endl;
         return 1;
     }
+
+    // enable the use of compute shader when we create the vsg::Device which will be done at Window creation time
+    windowTraits->queueFlags |= VK_QUEUE_COMPUTE_BIT;
 
     auto window = vsg::Window::create(windowTraits);
     if (!window)
@@ -69,9 +70,14 @@ int main(int argc, char** argv)
 
     auto computeScaleBuffer = vsg::DescriptorBuffer::create(computeScale, 1);
 
+    auto graphicsCommandGraph = vsg::CommandGraph::create(window);
+
     // create the compute graph to compute the positions of the vertices
     auto physicalDevice = window->getOrCreatePhysicalDevice();
-    auto computeQueueFamily = physicalDevice->getQueueFamily(VK_QUEUE_COMPUTE_BIT);
+    // to use a different queue family, we need to use VK_SHARING_MODE_CONCURRENT with queueFamilyIndices for VkBuffer, or implement a queue family ownership transfer with a BufferMemoryBarrier
+    //auto computeQueueFamily = physicalDevice->getQueueFamily(VK_QUEUE_COMPUTE_BIT);
+    auto computeQueueFamily = graphicsCommandGraph->queueFamily;
+
     auto computeCommandGraph = vsg::CommandGraph::create(device, computeQueueFamily);
     {
         vsg::DescriptorSetLayoutBindings descriptorBindings{
@@ -80,13 +86,13 @@ int main(int argc, char** argv)
         };
 
         auto descriptorSetLayout = vsg::DescriptorSetLayout::create(descriptorBindings);
-        auto pipelineLayout = vsg::PipelineLayout::create( vsg::DescriptorSetLayouts{descriptorSetLayout}, vsg::PushConstantRanges{});
+        auto pipelineLayout = vsg::PipelineLayout::create(vsg::DescriptorSetLayouts{descriptorSetLayout}, vsg::PushConstantRanges{});
         auto pipeline = vsg::ComputePipeline::create(pipelineLayout, computeShader);
         auto bindPipeline = vsg::BindComputePipeline::create(pipeline);
         computeCommandGraph->addChild(bindPipeline);
 
         auto storageBuffer = vsg::DescriptorBuffer::create(vsg::BufferInfoList{bufferInfo}, 0, 0, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER);
-        auto descriptorSet = vsg::DescriptorSet::create( descriptorSetLayout, vsg::Descriptors{storageBuffer, computeScaleBuffer});
+        auto descriptorSet = vsg::DescriptorSet::create(descriptorSetLayout, vsg::Descriptors{storageBuffer, computeScaleBuffer});
         auto bindDescriptorSet = vsg::BindDescriptorSet::create(VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, descriptorSet);
 
         computeCommandGraph->addChild(bindDescriptorSet);
@@ -95,7 +101,6 @@ int main(int argc, char** argv)
     }
 
     // set up graphics subgraph to render the computed vertices
-    auto graphicsCommandGraph = vsg::CommandGraph::create(window);
     {
         // set up graphics pipeline
         vsg::PushConstantRanges pushConstantRanges{
@@ -155,7 +160,7 @@ int main(int argc, char** argv)
     viewer->addEventHandlers({vsg::CloseHandler::create(viewer)});
 
     // main frame loop
-    while (viewer->advanceToNextFrame())
+    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
     {
         // pass any events into EventHandlers assigned to the Viewer
         viewer->handleEvents();
@@ -163,7 +168,7 @@ int main(int argc, char** argv)
         viewer->update();
 
         double frameTime = std::chrono::duration<float, std::chrono::seconds::period>(viewer->getFrameStamp()->time - viewer->start_point()).count();
-        computeScale->at(0).z = sin(frameTime);
+        computeScale->at(0).z = static_cast<float>(sin(frameTime));
         computeScale->dirty();
 
         viewer->recordAndSubmit();

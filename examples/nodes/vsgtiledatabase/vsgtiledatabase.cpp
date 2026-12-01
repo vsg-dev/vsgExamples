@@ -9,188 +9,219 @@
 
 int main(int argc, char** argv)
 {
-    // set up defaults and read command line arguments to override them
-    vsg::CommandLine arguments(&argc, argv);
-
-    // set up vsg::Options to pass in filepaths, ReaderWriters and other IO related options to use when reading and writing files.
-    auto options = vsg::Options::create();
-    options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
-    options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
-
-    // add vsgXchange's support for reading and writing 3rd party file formats
-    options->add(vsgXchange::all::create());
-
-    arguments.read(options);
-
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "vsgtiledatabase";
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    if (arguments.read("--IMMEDIATE")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
-    if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-    arguments.read("--screen", windowTraits->screenNum);
-    arguments.read("--display", windowTraits->display);
-    arguments.read("--samples", windowTraits->samples);
-    auto outputFilename = arguments.value(std::string(), "-o");
-    auto numFrames = arguments.value(-1, "-f");
-    auto pathFilename = arguments.value(std::string(), "-p");
-    auto maxPagedLOD = arguments.value(0, "--maxPagedLOD");
-    auto loadLevels = arguments.value(0, "--load-levels");
-    auto horizonMountainHeight = arguments.value(0.0, "--hmh");
-    bool useEllipsoidPerspective = !arguments.read({"--disble-EllipsoidPerspective", "--dep"});
-    if (arguments.read("--rgb")) options->mapRGBtoRGBAHint = false;
-    arguments.read("--file-cache", options->fileCache);
-    bool osgEarthStyleMouseButtons = arguments.read({"--osgearth", "-e"});
-
-    VkClearColorValue clearColor{{0.2f, 0.2f, 0.4f, 1.0f}};
-    arguments.read({"--bc", "--background-color"}, clearColor.float32[0], clearColor.float32[1], clearColor.float32[2], clearColor.float32[3]);
-
-    uint32_t numOperationThreads = 0;
-    if (arguments.read("--ot", numOperationThreads)) options->operationThreads = vsg::OperationThreads::create(numOperationThreads);
-
-    vsg::ref_ptr<vsg::TileDatabaseSettings> settings;
-
-    if (arguments.read("--bing-maps"))
+    try
     {
-        // Bing Maps official documentation:
-        //    metadata (includes imagerySet details): https://learn.microsoft.com/en-us/bingmaps/rest-services/imagery/get-imagery-metadata
-        //    culture codes: https://learn.microsoft.com/en-us/bingmaps/rest-services/common-parameters-and-types/supported-culture-codes
-        //    api key: https://www.microsoft.com/en-us/maps/create-a-bing-maps-key
-        auto imagerySet = arguments.value<std::string>("Aerial", "--imagery");
-        auto culture = arguments.value<std::string>("en-GB", "--culture");
-        auto key = arguments.value<std::string>("", "--key");
-        if (key.empty()) key = vsg::getEnv("VSG_BING_KEY");
-        if (key.empty()) key = vsg::getEnv("OSGEARTH_BING_KEY");
+        // set up defaults and read command line arguments to override them
+        vsg::CommandLine arguments(&argc, argv);
 
-        vsg::info("imagerySet = ", imagerySet);
-        vsg::info("culture = ", culture);
-        vsg::info("key = ", key);
+        auto windowTraits = vsg::WindowTraits::create(arguments);
 
-        settings = vsg::createBingMapsSettings(imagerySet, culture, key, options);
-    }
+        if (int log_level = 0; arguments.read("--log-level", log_level)) vsg::Logger::instance()->level = vsg::Logger::Level(log_level);
 
-    if (arguments.read("--rm"))
-    {
-        // setup ready map settings
-        settings = vsg::TileDatabaseSettings::create();
-        settings->extents = {{-180.0, -90.0, 0.0}, {180.0, 90.0, 1.0}};
-        settings->noX = 2;
-        settings->noY = 1;
-        settings->maxLevel = 10;
-        settings->originTopLeft = false;
-        settings->imageLayer = "http://readymap.org/readymap/tiles/1.0.0/7/{z}/{x}/{y}.jpeg";
-        // settings->terrainLayer = "http://readymap.org/readymap/tiles/1.0.0/116/{z}/{x}/{y}.tif";
-    }
+        // set up vsg::Options to pass in filepaths, ReaderWriters and other IO related options to use when reading and writing files.
+        auto options = vsg::Options::create();
+        options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
+        options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
 
-    if (arguments.read("--osm") || !settings)
-    {
-        // setup OpenStreetMap settings
-        settings = vsg::TileDatabaseSettings::create();
-        settings->extents = {{-180.0, -90.0, 0.0}, {180.0, 90.0, 1.0}};
-        settings->noX = 1;
-        settings->noY = 1;
-        settings->maxLevel = 17;
-        settings->originTopLeft = true;
-        settings->lighting = false;
-        settings->projection = "EPSG:3857";  // Spherical Mecator
-        settings->imageLayer = "http://a.tile.openstreetmap.org/{z}/{x}/{y}.png";
-    }
+        // add vsgXchange's support for reading and writing 3rd party file formats
+        options->add(vsgXchange::all::create());
 
+        options->readOptions(arguments);
 
-    if (!settings)
-    {
-        std::cout<<"No TileDatabaseSettings assigned."<<std::endl;
-        return 1;
-    }
+        auto outputFilename = arguments.value<vsg::Path>("", "-o");
+        auto numFrames = arguments.value(-1, "-f");
+        auto pathFilename = arguments.value<vsg::Path>("", "-p");
+        auto maxPagedLOD = arguments.value(0, "--maxPagedLOD");
+        auto loadLevels = arguments.value(0, "--load-levels");
+        auto horizonMountainHeight = arguments.value(0.0, "--hmh");
+        bool useEllipsoidPerspective = !arguments.read({"--disble-EllipsoidPerspective", "--dep"});
+        if (arguments.read("--rgb")) options->mapRGBtoRGBAHint = false;
+        arguments.read("--file-cache", options->fileCache);
+        bool osgEarthStyleMouseButtons = arguments.read({"--osgearth", "-e"});
 
-    arguments.read("-t", settings->lodTransitionScreenHeightRatio);
-    arguments.read("-m", settings->maxLevel);
+        auto clearColor = arguments.value(vsg::vec4(0.2f, 0.2f, 0.4f, 1.0f), "--clear");
 
-    auto ellipsoidModel = settings->ellipsoidModel;
+        uint32_t numOperationThreads = 0;
+        if (arguments.read("--ot", numOperationThreads)) options->operationThreads = vsg::OperationThreads::create(numOperationThreads);
 
-    auto earth = vsg::TileDatabase::create();
-    earth->settings = settings;
-    earth->readDatabase(options);
+        vsg::ref_ptr<vsg::TileDatabaseSettings> settings;
 
-    auto vsg_scene = earth;
+        if (arguments.read("--bing-maps"))
+        {
+            // Bing Maps official documentation:
+            //    metadata (includes imagerySet details): https://learn.microsoft.com/en-us/bingmaps/rest-services/imagery/get-imagery-metadata
+            //    culture codes: https://learn.microsoft.com/en-us/bingmaps/rest-services/common-parameters-and-types/supported-culture-codes
+            //    api key: https://www.microsoft.com/en-us/maps/create-a-bing-maps-key
+            auto imagerySet = arguments.value<std::string>("Aerial", "--imagery");
+            auto culture = arguments.value<std::string>("en-GB", "--culture");
+            auto key = arguments.value<std::string>("", "--key");
+            if (key.empty()) key = vsg::getEnv("VSG_BING_KEY");
+            if (key.empty()) key = vsg::getEnv("OSGEARTH_BING_KEY");
 
-    const double invalid_value = std::numeric_limits<double>::max();
-    double poi_latitude = invalid_value;
-    double poi_longitude = invalid_value;
-    double poi_distance = invalid_value;
-    while (arguments.read("--poi", poi_latitude, poi_longitude)) {};
-    while (arguments.read("--distance", poi_distance)) {};
+            vsg::info("imagerySet = ", imagerySet);
+            vsg::info("culture = ", culture);
+            vsg::info("key = ", key);
 
-    if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
+            settings = vsg::createBingMapsSettings(imagerySet, culture, key, options);
+        }
 
-    if (!outputFilename.empty())
-    {
-        vsg::write(vsg_scene, outputFilename);
-        return 0;
-    }
+        if (arguments.read("--rm"))
+        {
+            // setup ready map settings
+            settings = vsg::TileDatabaseSettings::create();
+            settings->extents = {{-180.0, -90.0, 0.0}, {180.0, 90.0, 1.0}};
+            settings->noX = 2;
+            settings->noY = 1;
+            settings->maxLevel = 10;
+            settings->originTopLeft = false;
+            settings->imageLayer = "http://readymap.org/readymap/tiles/1.0.0/7/{z}/{x}/{y}.jpeg";
+        }
+        if (arguments.read("--rme"))
+        {
+            // setup ready map settings
+            settings = vsg::TileDatabaseSettings::create();
+            settings->extents = {{-180.0, -90.0, 0.0}, {180.0, 90.0, 1.0}};
+            settings->noX = 2;
+            settings->noY = 1;
+            settings->maxLevel = 10;
+            settings->originTopLeft = false;
+            settings->imageLayer = "http://readymap.org/readymap/tiles/1.0.0/22/{z}/{x}/{y}.jpeg";
+            settings->elevationLayer = "http://readymap.org/readymap/tiles/1.0.0/116/{z}/{x}/{y}.tif";
+            settings->elevationScale = 32868.0; // .tif elevation data is signed short
+        }
 
-    // create the viewer and assign window(s) to it
-    auto viewer = vsg::Viewer::create();
-    auto window = vsg::Window::create(windowTraits);
-    if (!window)
-    {
-        std::cout << "Could not create window." << std::endl;
-        return 1;
-    }
+        if (arguments.read("--osm") || !settings)
+        {
+            // setup OpenStreetMap settings
+            settings = vsg::TileDatabaseSettings::create();
+            settings->extents = {{-180.0, -90.0, 0.0}, {180.0, 90.0, 1.0}};
+            settings->noX = 1;
+            settings->noY = 1;
+            settings->maxLevel = 17;
+            settings->originTopLeft = true;
+            settings->lighting = false;
+            settings->projection = "EPSG:3857"; // Spherical Mecator
+            settings->imageLayer = "http://a.tile.openstreetmap.org/{z}/{x}/{y}.png";
+        }
 
-    viewer->addWindow(window);
+        if (!settings)
+        {
+            std::cout << "No TileDatabaseSettings assigned." << std::endl;
+            return 1;
+        }
 
-    // compute the bounds of the scene graph to help position camera
-    vsg::ComputeBounds computeBounds;
-    vsg_scene->accept(computeBounds);
-    vsg::dvec3 centre = (computeBounds.bounds.min + computeBounds.bounds.max) * 0.5;
-    double radius = vsg::length(computeBounds.bounds.max - computeBounds.bounds.min) * 0.6;
-    double nearFarRatio = 0.0005;
+        if (arguments.read("--detail", settings->detailLayer))
+        {
 
-    // set up the camera
-    vsg::ref_ptr<vsg::LookAt> lookAt;
-    vsg::ref_ptr<vsg::ProjectionMatrix> perspective;
+            auto detailCallback = [](vsg::ref_ptr<vsg::Data> data) -> vsg::ref_ptr<vsg::Data> {
+                struct SetAlpha : public vsg::Visitor
+                {
+                    void apply(vsg::ubvec4Array2D& data) override
+                    {
+                        for (auto& texel : data)
+                        {
+                            if (texel == vsg::ubvec4(242, 239, 233, 255)) texel.a = 0;
+                        }
+                    }
+                } setAlpha;
 
-    if (poi_latitude != invalid_value && poi_longitude != invalid_value)
-    {
-        double height = (poi_distance != invalid_value) ? poi_distance : radius * 3.5;
-        auto ecef = ellipsoidModel->convertLatLongAltitudeToECEF({poi_latitude, poi_longitude, 0.0});
-        auto ecef_normal = vsg::normalize(ecef);
+                if (data) data->accept(setAlpha);
 
-        centre = ecef;
-        vsg::dvec3 eye = centre + ecef_normal * height;
-        vsg::dvec3 up = vsg::normalize(vsg::cross(ecef_normal, vsg::cross(vsg::dvec3(0.0, 0.0, 1.0), ecef_normal)));
+                return data;
+            };
+
+            settings->detailLayerCallback = detailCallback;
+        }
+
+        arguments.read("-t", settings->lodTransitionScreenHeightRatio);
+        arguments.read("-m", settings->maxLevel);
+        arguments.read({"--mtd", "--maxTileDimension"}, settings->maxTileDimension);
+
+        auto ellipsoidModel = settings->ellipsoidModel;
+
+        auto earth = vsg::TileDatabase::create();
+        earth->settings = settings;
+        earth->readDatabase(options);
+
+        auto vsg_scene = earth;
+
+        const double invalid_value = std::numeric_limits<double>::max();
+        double poi_latitude = invalid_value;
+        double poi_longitude = invalid_value;
+        double poi_distance = invalid_value;
+        while (arguments.read("--poi", poi_latitude, poi_longitude)) {};
+        while (arguments.read("--distance", poi_distance)) {};
+
+        if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
+
+        if (outputFilename)
+        {
+            vsg::write(vsg_scene, outputFilename);
+            return 0;
+        }
+
+        // create the viewer and assign window(s) to it
+        auto viewer = vsg::Viewer::create();
+        auto window = vsg::Window::create(windowTraits);
+        if (!window)
+        {
+            std::cout << "Could not create window." << std::endl;
+            return 1;
+        }
+
+        viewer->addWindow(window);
+
+        // compute the bounds of the scene graph to help position camera
+        vsg::ComputeBounds computeBounds;
+        vsg_scene->accept(computeBounds);
+        vsg::dvec3 centre = (computeBounds.bounds.min + computeBounds.bounds.max) * 0.5;
+        double radius = vsg::length(computeBounds.bounds.max - computeBounds.bounds.min) * 0.6;
+        double nearFarRatio = 0.0005;
 
         // set up the camera
-        lookAt = vsg::LookAt::create(eye, centre, up);
-    }
-    else
-    {
-        lookAt = vsg::LookAt::create(centre + vsg::dvec3(0.0, -radius * 3.5, 0.0), centre, vsg::dvec3(0.0, 0.0, 1.0));
-    }
+        vsg::ref_ptr<vsg::LookAt> lookAt;
+        vsg::ref_ptr<vsg::ProjectionMatrix> perspective;
 
-    if (useEllipsoidPerspective)
-    {
-        perspective = vsg::EllipsoidPerspective::create(lookAt, ellipsoidModel, 30.0, static_cast<double>(window->extent2D().width) / static_cast<double>(window->extent2D().height), nearFarRatio, horizonMountainHeight);
-    }
-    else
-    {
-        perspective = vsg::Perspective::create(30.0, static_cast<double>(window->extent2D().width) / static_cast<double>(window->extent2D().height), nearFarRatio * radius, radius * 4.5);
-    }
+        if (poi_latitude != invalid_value && poi_longitude != invalid_value)
+        {
+            double height = (poi_distance != invalid_value) ? poi_distance : radius * 3.5;
+            auto ecef = ellipsoidModel->convertLatLongAltitudeToECEF({poi_latitude, poi_longitude, 0.0});
+            auto ecef_normal = vsg::normalize(ecef);
 
+            centre = ecef;
+            vsg::dvec3 eye = centre + ecef_normal * height;
+            vsg::dvec3 up = vsg::normalize(vsg::cross(ecef_normal, vsg::cross(vsg::dvec3(0.0, 0.0, 1.0), ecef_normal)));
 
-    auto camera = vsg::Camera::create(perspective, lookAt, vsg::ViewportState::create(window->extent2D()));
+            // set up the camera
+            lookAt = vsg::LookAt::create(eye, centre, up);
+        }
+        else
+        {
+            lookAt = vsg::LookAt::create(centre + vsg::dvec3(0.0, -radius * 3.5, 0.0), centre, vsg::dvec3(0.0, 0.0, 1.0));
+        }
 
-    // add close handler to respond to the close window button and pressing escape
-    viewer->addEventHandler(vsg::CloseHandler::create(viewer));
+        if (useEllipsoidPerspective)
+        {
+            perspective = vsg::EllipsoidPerspective::create(lookAt, ellipsoidModel, 30.0, static_cast<double>(window->extent2D().width) / static_cast<double>(window->extent2D().height), nearFarRatio, horizonMountainHeight);
+        }
+        else
+        {
+            perspective = vsg::Perspective::create(30.0, static_cast<double>(window->extent2D().width) / static_cast<double>(window->extent2D().height), nearFarRatio * radius, radius * 4.5);
+        }
 
-    if (pathFilename.empty())
-    {
+        auto camera = vsg::Camera::create(perspective, lookAt, vsg::ViewportState::create(window->extent2D()));
+
+        // add close handler to respond to the close window button and pressing escape
+        viewer->addEventHandler(vsg::CloseHandler::create(viewer));
+
+        auto cameraAnimation = vsg::CameraAnimationHandler::create(camera, pathFilename, options);
+        viewer->addEventHandler(cameraAnimation);
+        if (cameraAnimation->animation) cameraAnimation->play();
+
         if (ellipsoidModel)
         {
             auto trackball = vsg::Trackball::create(camera, ellipsoidModel);
-            trackball->addKeyViewpoint(vsg::KeySymbol('1'), 51.50151088842245, -0.14181489107549874, 2000.0, 2.0); // Grenwish Observatory
+            trackball->addKeyViewpoint(vsg::KeySymbol('1'), 51.50151088842245, -0.14181489107549874, 2000.0, 2.0); // Greenwich Observatory
             trackball->addKeyViewpoint(vsg::KeySymbol('2'), 55.948642740309324, -3.199226855522667, 2000.0, 2.0);  // Edinburgh Castle
             trackball->addKeyViewpoint(vsg::KeySymbol('3'), 48.858264952330764, 2.2945039609604665, 2000.0, 2.0);  // Eiffel Town, Paris
             trackball->addKeyViewpoint(vsg::KeySymbol('4'), 52.5162603714634, 13.377684902745642, 2000.0, 2.0);    // Brandenburg Gate, Berlin
@@ -213,60 +244,57 @@ int main(int argc, char** argv)
         {
             viewer->addEventHandler(vsg::Trackball::create(camera));
         }
-    }
-    else
-    {
-        auto animationPath = vsg::read_cast<vsg::AnimationPath>(pathFilename, options);
-        if (!animationPath)
+
+        // if required pre load specific number of PagedLOD levels.
+        if (loadLevels > 0)
         {
-            std::cout<<"Warning: unable to read animation path : "<<pathFilename<<std::endl;
-            return 1;
+            vsg::LoadPagedLOD loadPagedLOD(camera, loadLevels);
+
+            auto startTime = std::chrono::steady_clock::now();
+
+            vsg_scene->accept(loadPagedLOD);
+
+            auto time = std::chrono::duration<float, std::chrono::milliseconds::period>(std::chrono::steady_clock::now() - startTime).count();
+            std::cout << "No. of tiles loaed " << loadPagedLOD.numTiles << " in " << time << "ms." << std::endl;
         }
-        viewer->addEventHandler(vsg::AnimationPathHandler::create(camera, animationPath, viewer->start_point()));
-    }
 
-    // if required pre load specific number of PagedLOD levels.
-    if (loadLevels > 0)
-    {
-        vsg::LoadPagedLOD loadPagedLOD(camera, loadLevels);
+        auto rendergraph = vsg::createRenderGraphForView(window, camera, vsg_scene);
+        rendergraph->setClearValues(vsg::sRGB_to_linear(clearColor));
 
-        auto startTime = std::chrono::steady_clock::now();
+        auto commandGraph = vsg::CommandGraph::create(window, rendergraph);
+        viewer->assignRecordAndSubmitTaskAndPresentation({commandGraph});
 
-        vsg_scene->accept(loadPagedLOD);
+        viewer->compile();
 
-        auto time = std::chrono::duration<float, std::chrono::milliseconds::period>(std::chrono::steady_clock::now() - startTime).count();
-        std::cout << "No. of tiles loaed " << loadPagedLOD.numTiles << " in " << time << "ms." << std::endl;
-    }
-
-    auto rendergraph = vsg::createRenderGraphForView(window, camera, vsg_scene);
-    rendergraph->setClearValues(clearColor);
-
-    auto commandGraph = vsg::CommandGraph::create(window, rendergraph);
-    viewer->assignRecordAndSubmitTaskAndPresentation({commandGraph});
-
-    viewer->compile();
-
-    if (maxPagedLOD > 0)
-    {
-        // set targetMaxNumPagedLODWithHighResSubgraphs after Viewer::compile() as it will assign any DatabasePager if required.
-        for(auto& task : viewer->recordAndSubmitTasks)
+        if (maxPagedLOD > 0)
         {
-            if (task->databasePager) task->databasePager->targetMaxNumPagedLODWithHighResSubgraphs = maxPagedLOD;
+            // set targetMaxNumPagedLODWithHighResSubgraphs after Viewer::compile() as it will assign any DatabasePager if required.
+            for (auto& task : viewer->recordAndSubmitTasks)
+            {
+                if (task->databasePager) task->databasePager->targetMaxNumPagedLODWithHighResSubgraphs = maxPagedLOD;
+            }
+        }
+
+        // rendering main loop
+        while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
+        {
+            // pass any events into EventHandlers assigned to the Viewer
+            viewer->handleEvents();
+
+            viewer->update();
+
+            viewer->recordAndSubmit();
+
+            viewer->present();
         }
     }
-
-    // rendering main loop
-    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
+    catch (const vsg::Exception& ve)
     {
-        // pass any events into EventHandlers assigned to the Viewer
-        viewer->handleEvents();
-
-        viewer->update();
-
-        viewer->recordAndSubmit();
-
-        viewer->present();
+        for (int i = 0; i < argc; ++i) std::cerr << argv[i] << " ";
+        std::cerr << "\n[Exception] - " << ve.message << " result = " << ve.result << std::endl;
+        return 1;
     }
 
+    // clean up done automatically thanks to ref_ptr<>
     return 0;
 }

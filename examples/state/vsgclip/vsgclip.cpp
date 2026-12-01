@@ -22,13 +22,6 @@ public:
         object.traverse(*this);
     }
 
-    void apply(vsg::StateGroup& sg) override
-    {
-        for (auto& sc : sg.stateCommands) sc->accept(*this);
-
-        sg.traverse(*this);
-    }
-
     void apply(vsg::BindGraphicsPipeline& bgp) override
     {
         bgp.pipeline = graphicsPipeline;
@@ -69,7 +62,7 @@ public:
     {
         scrollWheel.handled = true;
         scale *= (1.0 + scrollWheel.delta.y * 0.1);
-        world_clipSettings->at(0).w = scale;
+        world_clipSettings->at(0).w = static_cast<float>(scale);
         world_clipSettings->dirty();
     }
 
@@ -81,10 +74,13 @@ public:
         if (intersector->intersections.empty()) return;
 
         // sort the intersections front to back
-        std::sort(intersector->intersections.begin(), intersector->intersections.end(), [](auto lhs, auto rhs) { return lhs->ratio < rhs->ratio; });
+        std::sort(intersector->intersections.begin(), intersector->intersections.end(), [](auto& lhs, auto& rhs) { return lhs->ratio < rhs->ratio; });
 
         auto& intersection = *intersector->intersections.front();
-        world_clipSettings->at(0) = vsg::vec4(intersection.worldIntersection.x, intersection.worldIntersection.y, intersection.worldIntersection.z, scale);
+        world_clipSettings->at(0) = vsg::vec4(static_cast<float>(intersection.worldIntersection.x),
+                                              static_cast<float>(intersection.worldIntersection.y),
+                                              static_cast<float>(intersection.worldIntersection.z),
+                                              static_cast<float>(scale));
         world_clipSettings->dirty();
     }
 
@@ -99,6 +95,8 @@ int main(int argc, char** argv)
         // set up defaults and read command line arguments to override them
         vsg::CommandLine arguments(&argc, argv);
 
+        auto windowTraits = vsg::WindowTraits::create(arguments);
+
         // set up vsg::Options to pass in filepaths, ReaderWriters and other IO related options to use when reading and writing files.
         auto options = vsg::Options::create();
         options->fileCache = vsg::getEnv("VSG_FILE_CACHE");
@@ -109,16 +107,6 @@ int main(int argc, char** argv)
         options->add(vsgXchange::all::create());
 #endif
 
-        auto windowTraits = vsg::WindowTraits::create();
-        windowTraits->windowTitle = "vsgclip";
-        windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-        windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-        if (arguments.read("--double-buffer")) windowTraits->swapchainPreferences.imageCount = 2;
-        if (arguments.read("--triple-buffer")) windowTraits->swapchainPreferences.imageCount = 3; // default
-        if (arguments.read("--IMMEDIATE")) windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
-        if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-        if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
-        arguments.read("--screen", windowTraits->screenNum);
         if (arguments.read({"-t", "--test"}))
         {
             windowTraits->swapchainPreferences.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
@@ -133,6 +121,13 @@ int main(int argc, char** argv)
         auto outputFilename = arguments.value<vsg::Path>("", "-o");
 
         auto numFrames = arguments.value(-1, "-f");
+
+        auto numClips = arguments.value(1, "-n");
+        if (numClips < 0 || numClips > 2)
+        {
+            std::cout << "Choose between 0 and 2 clips. If n is zero clipping is disabled. If n is 1 a clipping sphere is enabled in eye space, and if n is 2, world coordinate values less than X=0 are clipped in addition to the clipping sphere." << std::endl;
+            return 1;
+        }
 
         if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
 
@@ -163,6 +158,10 @@ int main(int argc, char** argv)
             std::cout << "Please set VSG_FILE_PATH environmental variable to your vsgExamples/data directory." << std::endl;
             return 1;
         }
+
+        // specify the number of clips to perform; gl_ClipDistance array is sized by NUM_CLIPS
+        vertexShader->module->hints = vsg::ShaderCompileSettings::create();
+        vertexShader->module->hints->defines["NUM_CLIPS"] = vsg::make_string(numClips);
 
         // create the viewer and assign window(s) to it
         auto viewer = vsg::Viewer::create();
@@ -252,7 +251,6 @@ int main(int argc, char** argv)
 
         auto device = window->getOrCreateDevice();
 
-
         auto clipSettings_buffer = vsg::DescriptorBuffer::create(eyeClipSettings, 0);
         auto clipSettings_descriptorSet = vsg::DescriptorSet::create(clipSettings_descriptorSetLayout, vsg::Descriptors{clipSettings_buffer});
         auto bindDescriptorSet = vsg::BindDescriptorSet::create(VK_PIPELINE_BIND_POINT_GRAPHICS, pipelineLayout, 1, clipSettings_descriptorSet);
@@ -309,7 +307,7 @@ int main(int argc, char** argv)
 
         viewer->compile();
 
-        worldClipSettings->set(0, vsg::vec4(centre.x, centre.y, centre.z, radius * 0.3));
+        worldClipSettings->set(0, vsg::vec4(static_cast<float>(centre.x), static_cast<float>(centre.y), static_cast<float>(centre.z), static_cast<float>(radius * 0.3)));
 
         auto startTime = std::chrono::steady_clock::now();
         double frameCount = 0.0;
@@ -334,7 +332,7 @@ int main(int argc, char** argv)
                 vsg::dvec3 world_center(world_sphere.x, world_sphere.y, world_sphere.z);
                 vsg::dvec3 eye_center = viewMatrix * world_center;
 
-                eye_sphere.set(eye_center.x, eye_center.y, eye_center.z, world_sphere.w);
+                eye_sphere.set(static_cast<float>(eye_center.x), static_cast<float>(eye_center.y), static_cast<float>(eye_center.z), static_cast<float>(world_sphere.w));
 
                 eyeClipSettings->dirty();
             }

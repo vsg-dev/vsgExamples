@@ -28,6 +28,7 @@ public:
         ellipsoidModel(in_ellipsoidModel),
         scale(in_scale)
     {
+        geom.cullNode = true;
         builder->verbose = verbose;
         if (scale > 10.0) scale = 10.0;
     }
@@ -36,16 +37,16 @@ public:
     {
         if (lastPointerEvent)
         {
-            intersection(*lastPointerEvent);
+            intersection_LineSegmentIntersector(*lastPointerEvent);
             if (!lastIntersection) return;
 
             vsg::info("keyPress.keyModifier = ", keyPress.keyModifier, " keyPress.keyBase = ", keyPress.keyBase);
 
-            geom.dx.set(scale, 0.0f, 0.0f);
-            geom.dy.set(0.0f, scale, 0.0f);
-            geom.dz.set(0.0f, 0.0f, scale);
+            geom.dx.set(static_cast<float>(scale), 0.0f, 0.0f);
+            geom.dy.set(0.0f, static_cast<float>(scale), 0.0f);
+            geom.dz.set(0.0f, 0.0f, static_cast<float>(scale));
 
-            if (keyPress.keyModifier == vsg::MODKEY_Control)
+            if (keyPress.keyModifier & vsg::MODKEY_Control)
             {
                 // when we press the ctrl key we want to enable billboarding of the created shapes
                 state.billboard = true;
@@ -55,7 +56,7 @@ public:
 
                 // the position is set by positions data, in this case just one position so use a vec4Value, but if needed we can use an array of positions
                 auto pos = vsg::vec3(lastIntersection->worldIntersection);
-                geom.positions = vsg::vec4Value::create(vsg::vec4(pos.x, pos.y, pos.z, scale*5.0)); // x,y,z and scaleDistance
+                geom.positions = vsg::vec4Value::create(vsg::vec4(pos.x, pos.y, pos.z, static_cast<float>(scale * 5.0))); // x,y,z and scaleDistance
             }
             else
             {
@@ -86,10 +87,6 @@ public:
             {
                 scenegraph->addChild(builder->createCone(geom, state));
             }
-            else if (keyPress.keyBase == 'o')
-            {
-                vsg::write(scenegraph, "builder.vsgt");
-            }
         }
 
         if (state.billboard)
@@ -97,6 +94,11 @@ public:
             // switch off billboarding so other shapes aren't affected.
             state.billboard = false;
             geom.positions = {};
+        }
+
+        if (keyPress.keyBase == 'o')
+        {
+            vsg::write(scenegraph, "builder.vsgt");
         }
     }
 
@@ -106,7 +108,11 @@ public:
 
         if (buttonPressEvent.button == 1)
         {
-            intersection(buttonPressEvent);
+            intersection_LineSegmentIntersector(buttonPressEvent);
+        }
+        else if (buttonPressEvent.button == 2)
+        {
+            intersection_PolytopeIntersector(buttonPressEvent);
         }
     }
 
@@ -115,12 +121,21 @@ public:
         lastPointerEvent = &pointerEvent;
     }
 
-    void intersection(vsg::PointerEvent& pointerEvent)
+    void intersection_LineSegmentIntersector(vsg::PointerEvent& pointerEvent)
     {
         auto intersector = vsg::LineSegmentIntersector::create(*camera, pointerEvent.x, pointerEvent.y);
+
+        auto before_intersection = vsg::clock::now();
+
         scenegraph->accept(*intersector);
 
-        if (verbose) std::cout << "intersection(" << pointerEvent.x << ", " << pointerEvent.y << ") " << intersector->intersections.size() << ")" << std::endl;
+        auto after_intersection = vsg::clock::now();
+
+        if (verbose)
+        {
+            std::cout << "\nintersection_LineSegmentIntersector(" << pointerEvent.x << ", " << pointerEvent.y << ") " << intersector->intersections.size() << ")";
+            std::cout << "time = " << std::chrono::duration<double, std::chrono::milliseconds::period>(after_intersection - before_intersection).count() << "ms" << std::endl;
+        }
 
         if (intersector->intersections.empty()) return;
 
@@ -129,7 +144,7 @@ public:
 
         for (auto& intersection : intersector->intersections)
         {
-            if (verbose) std::cout << "intersection = world(" << intersection->worldIntersection << "), instanceIndex " <<intersection->instanceIndex;
+            if (verbose) std::cout << "intersection = world(" << intersection->worldIntersection << "), instanceIndex " << intersection->instanceIndex;
 
             if (ellipsoidModel)
             {
@@ -149,7 +164,7 @@ public:
                 for (auto& node : intersection->nodePath)
                 {
                     std::cout << ", " << node->className();
-                    if (node->getValue("name", name)) std::cout<<":name="<<name;
+                    if (node->getValue("name", name)) std::cout << ":name=" << name;
                 }
 
                 std::cout << ", Arrays[ ";
@@ -171,6 +186,63 @@ public:
         lastIntersection = intersector->intersections.front();
     }
 
+    void intersection_PolytopeIntersector(vsg::PointerEvent& pointerEvent)
+    {
+        double size = 5.0;
+        double xMin = static_cast<double>(pointerEvent.x) - size;
+        double xMax = static_cast<double>(pointerEvent.x) + size;
+        double yMin = static_cast<double>(pointerEvent.y) - size;
+        double yMax = static_cast<double>(pointerEvent.y) + size;
+
+        auto intersector = vsg::PolytopeIntersector::create(*camera, xMin, yMin, xMax, yMax);
+        scenegraph->accept(*intersector);
+
+        if (verbose) std::cout << "intersection_PolytopeIntersector(" << pointerEvent.x << ", " << pointerEvent.y << ") " << intersector->intersections.size() << ")" << std::endl;
+
+        if (intersector->intersections.empty()) return;
+
+        for (auto& intersection : intersector->intersections)
+        {
+            if (verbose) std::cout << "intersection = world(" << intersection->worldIntersection << "), instanceIndex " << intersection->instanceIndex;
+
+            if (ellipsoidModel)
+            {
+                std::cout.precision(10);
+                auto location = ellipsoidModel->convertECEFToLatLongAltitude(intersection->worldIntersection);
+                if (verbose) std::cout << " lat = " << location[0] << ", long = " << location[1] << ", height = " << location[2];
+            }
+
+            if (lastIntersection)
+            {
+                if (verbose) std::cout << ", distance from previous intersection = " << vsg::length(intersection->worldIntersection - lastIntersection->worldIntersection);
+            }
+
+            if (verbose)
+            {
+                std::string name;
+                for (auto& node : intersection->nodePath)
+                {
+                    std::cout << ", " << node->className();
+                    if (node->getValue("name", name)) std::cout << ":name=" << name;
+                }
+
+                std::cout << ", Arrays[ ";
+                for (auto& array : intersection->arrays)
+                {
+                    std::cout << array << " ";
+                }
+                std::cout << "] [";
+                for (auto& index : intersection->indices)
+                {
+                    std::cout << index << " ";
+                }
+                std::cout << "]";
+
+                std::cout << std::endl;
+            }
+        }
+    }
+
 protected:
     vsg::ref_ptr<vsg::PointerEvent> lastPointerEvent;
     vsg::ref_ptr<vsg::LineSegmentIntersector::Intersection> lastIntersection;
@@ -178,25 +250,22 @@ protected:
 
 int main(int argc, char** argv)
 {
+    // set up defaults and read command line arguments to override them
+    vsg::CommandLine arguments(&argc, argv);
+
+    auto windowTraits = vsg::WindowTraits::create(arguments);
+
     auto options = vsg::Options::create();
     options->paths = vsg::getEnvPaths("VSG_FILE_PATH");
     options->sharedObjects = vsg::SharedObjects::create();
 
-    auto windowTraits = vsg::WindowTraits::create();
-    windowTraits->windowTitle = "vsgintersection";
-
     auto builder = vsg::Builder::create();
     builder->options = options;
 
-    // set up defaults and read command line arguments to override them
-    vsg::CommandLine arguments(&argc, argv);
-    windowTraits->debugLayer = arguments.read({"--debug", "-d"});
-    windowTraits->apiDumpLayer = arguments.read({"--api", "-a"});
-    if (arguments.read({"--fullscreen", "--fs"})) windowTraits->fullscreen = true;
-    if (arguments.read({"--window", "-w"}, windowTraits->width, windowTraits->height)) { windowTraits->fullscreen = false; }
     auto pointOfInterest = arguments.value(vsg::dvec3(0.0, 0.0, std::numeric_limits<double>::max()), "--poi");
     auto horizonMountainHeight = arguments.value(0.0, "--hmh");
     vsg::Path textureFile = arguments.value<std::string>("", "-t");
+    auto numFrames = arguments.value(-1, "-f");
 
     if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
 
@@ -229,6 +298,7 @@ int main(int argc, char** argv)
     if (scene->children.empty())
     {
         vsg::GeometryInfo info;
+        info.cullNode = true;
         info.dx.set(100.0f, 0.0f, 0.0f);
         info.dy.set(0.0f, 100.0f, 0.0f);
         info.dz.set(0.0f, 0.0f, 100.0f);
@@ -316,7 +386,7 @@ int main(int argc, char** argv)
     viewer->compile();
 
     // rendering main loop
-    while (viewer->advanceToNextFrame())
+    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
     {
         // pass any events into EventHandlers assigned to the Viewer
         viewer->handleEvents();
