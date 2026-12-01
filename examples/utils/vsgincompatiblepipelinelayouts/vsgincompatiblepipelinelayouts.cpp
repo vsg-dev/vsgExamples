@@ -41,11 +41,11 @@ int main(int argc, char** argv)
     bool last = arguments.read("--last");
 
     vsg::ref_ptr<vsg::ShaderSet> customShaderSet = custom::pbr_ShaderSet(options);
+    if (!customShaderSet->defaultShaderHints) customShaderSet->defaultShaderHints = vsg::ShaderCompileSettings::create();
+    auto& defines = customShaderSet->defaultShaderHints->defines;
     if (highlight)
     {
-        if (!customShaderSet->defaultShaderHints)
-            customShaderSet->defaultShaderHints = vsg::ShaderCompileSettings::create();
-        customShaderSet->defaultShaderHints->defines.insert("CUSTOM_HIGHLIGHT");
+        defines.insert("CUSTOM_HIGHLIGHT");
     }
     options->shaderSets["pbr"] = customShaderSet;
     if (!customShaderSet)
@@ -54,7 +54,6 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    const auto& defines = customShaderSet->defaultShaderHints ? customShaderSet->defaultShaderHints->defines : std::set<std::string>{};
 
     bool fogSet = false;
     auto fogValue = custom::FogValue::create();
