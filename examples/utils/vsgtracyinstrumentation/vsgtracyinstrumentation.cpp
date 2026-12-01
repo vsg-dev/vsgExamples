@@ -302,7 +302,7 @@ int main(int argc, char** argv)
         while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
         {
 #if defined(TRACY_ENABLE) && defined(TRACY_ON_DEMAND)
-            if (!viewer->instrumentation && GetProfiler().IsConnected())
+            if (!viewer->instrumentation && tracy::GetProfiler().IsConnected())
             {
                 vsg::info("Tracy profile is now connected, assigning TracyInstrumentation.");
                 viewer->assignInstrumentation(instrumentation);

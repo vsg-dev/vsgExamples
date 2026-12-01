@@ -1,10 +1,9 @@
+#include "vsg/all.h"
 #include <cassert>
 #include <iostream>
 #include <stdexcept>
 #include <string>
-#include "vsg/all.h"
 #include <vsgXchange/all.h>
-
 
 struct UBO
 {
@@ -17,7 +16,6 @@ struct UBO
 };
 
 using UBOValue = vsg::Value<UBO>;
-
 
 std::string TESC{R"(
 #version 450
@@ -280,7 +278,7 @@ void main()
 
 vsg::ref_ptr<vsg::BindGraphicsPipeline> createBindGraphicsPipeline()
 {
-    std::vector<VkDescriptorSetLayoutBinding> descriptorSetLayoutBindings {
+    std::vector<VkDescriptorSetLayoutBinding> descriptorSetLayoutBindings{
         // Binding 0 : Shared Tessellation shader ubo
         {0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1, VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT | VK_SHADER_STAGE_TESSELLATION_EVALUATION_BIT, nullptr},
         // Binding 1 : Height map
@@ -288,7 +286,7 @@ vsg::ref_ptr<vsg::BindGraphicsPipeline> createBindGraphicsPipeline()
         // Binding 2 : Terrain texture array layers
         {2, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_FRAGMENT_BIT, nullptr},
     };
-    
+
     /// Pipeline Layout: Descriptors (none in this case) and Push Constants
     auto descriptorSetLayout = vsg::DescriptorSetLayout::create(descriptorSetLayoutBindings);
     vsg::DescriptorSetLayouts descriptorSetLayouts{descriptorSetLayout};
@@ -300,11 +298,11 @@ vsg::ref_ptr<vsg::BindGraphicsPipeline> createBindGraphicsPipeline()
     auto verttexShaderHints = vsg::ShaderCompileSettings::create();
     auto vertexShader = vsg::ShaderStage::create(
         VK_SHADER_STAGE_VERTEX_BIT, "main", VERT, verttexShaderHints);
-    
+
     auto fragmentShaderHints = vsg::ShaderCompileSettings::create();
     auto fragmentShader = vsg::ShaderStage::create(
         VK_SHADER_STAGE_FRAGMENT_BIT, "main", FRAG, fragmentShaderHints);
-    
+
     auto tesselationControlShaderHints = vsg::ShaderCompileSettings::create();
     auto tesselationControlShader = vsg::ShaderStage::create(
         VK_SHADER_STAGE_TESSELLATION_CONTROL_BIT, "main", TESC, tesselationControlShaderHints);
@@ -355,7 +353,7 @@ vsg::ref_ptr<vsg::BindGraphicsPipeline> createBindGraphicsPipeline()
         bindingIndex, location, VK_FORMAT_R32G32_SFLOAT, 0});
     location++;
     bindingIndex++;
-    offset += sizeof(vsg::vec2);    
+    offset += sizeof(vsg::vec2);
 
     /// Pipeline States
     auto inputAssemblyState = vsg::InputAssemblyState::create();
@@ -384,7 +382,7 @@ vsg::ref_ptr<vsg::BindGraphicsPipeline> createBindGraphicsPipeline()
 
 // Generate a terrain quad patch with normals based on heightmap data
 vsg::ref_ptr<vsg::VertexIndexDraw> generateTerrain(vsg::ref_ptr<vsg::ushortArray2D> ktxTexture, vsg::ref_ptr<vsg::Options> /*options*/)
-{    
+{
 
     const uint32_t patchSize{64};
     const float uvScale{1.0f};
@@ -484,7 +482,7 @@ vsg::ref_ptr<vsg::VertexIndexDraw> generateTerrain(vsg::ref_ptr<vsg::ushortArray
 std::pair<vsg::ref_ptr<vsg::Group>, vsg::ref_ptr<UBOValue>> createScene(vsg::Path layersPath, vsg::Path heightMapPath, vsg::ref_ptr<vsg::Options> options)
 {
     auto sceneGraph = vsg::Group::create();
-    
+
     auto ktxLayers = vsg::read(layersPath, options).cast<vsg::Data>();
     /*ktxLayers->properties.imageViewType = VkImageViewType::VK_IMAGE_VIEW_TYPE_2D_ARRAY;
     ktxLayers->properties.format = VK_FORMAT_R8G8B8A8_UNORM;*/
@@ -494,7 +492,7 @@ std::pair<vsg::ref_ptr<vsg::Group>, vsg::ref_ptr<UBOValue>> createScene(vsg::Pat
     auto ktxHeightMap = o.cast<vsg::ushortArray2D>();
     if (!ktxHeightMap) return {};
 
-    ktxHeightMap->properties.format = VK_FORMAT_R16_UNORM;    
+    ktxHeightMap->properties.format = VK_FORMAT_R16_UNORM;
 
     /// Graphics Pipeline State Group
     auto stateGroup = vsg::StateGroup::create();
@@ -533,7 +531,7 @@ std::pair<vsg::ref_ptr<vsg::Group>, vsg::ref_ptr<UBOValue>> createScene(vsg::Pat
 
     auto drawCmd = generateTerrain(ktxHeightMap, options);
     stateGroup->addChild(drawCmd);
-    
+
     sceneGraph->addChild(stateGroup);
 
     return std::pair(sceneGraph, ubo);
@@ -608,19 +606,18 @@ public:
 class FrustumUpdater : public vsg::Inherit<vsg::Visitor, FrustumUpdater>
 {
 public:
-
-    FrustumUpdater(vsg::ref_ptr<UBOValue> ubo, vsg::ref_ptr<vsg::Camera> camera) 
-        : _ubo(ubo) 
-        , _camera(camera)
+    FrustumUpdater(vsg::ref_ptr<UBOValue> ubo, vsg::ref_ptr<vsg::Camera> camera) : _ubo(ubo), _camera(camera)
     {
     }
 
-    void apply(vsg::FrameEvent& /*frame*/) override {
+    void apply(vsg::FrameEvent& /*frame*/) override
+    {
 
         Frustum frustum;
         frustum.update(_camera->projectionMatrix->transform() * _camera->viewMatrix->transform());
-        
-        for (size_t i = 0; i < std::size(frustum.planes); i++) {
+
+        for (size_t i = 0; i < std::size(frustum.planes); i++)
+        {
             _ubo->value().frustumPlanes[i] = vsg::vec4(frustum.planes[i]);
         }
 
@@ -658,7 +655,7 @@ int main(int argc, char** argv)
 
         if (!sceneGraph)
         {
-            std::cout<<"No scene graph created."<<std::endl;
+            std::cout << "No scene graph created." << std::endl;
             return 1;
         }
 

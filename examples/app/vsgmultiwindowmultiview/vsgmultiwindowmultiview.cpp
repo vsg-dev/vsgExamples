@@ -12,13 +12,14 @@ struct WindowCloseHandler : public vsg::Inherit<vsg::Visitor, WindowCloseHandler
     vsg::ref_ptr<vsg::Viewer> viewer;
     std::vector<vsg::ref_ptr<vsg::Window>>* windowsToRemove;
 
-    WindowCloseHandler(vsg::ref_ptr<vsg::Viewer> v, std::vector<vsg::ref_ptr<vsg::Window>>* windows) : 
+    WindowCloseHandler(vsg::ref_ptr<vsg::Viewer> v, std::vector<vsg::ref_ptr<vsg::Window>>* windows) :
         viewer(v), windowsToRemove(windows) {}
 
     void apply(vsg::CloseWindowEvent& closeWindowEvent) override
-    {   
+    {
         // Mark this window for removal
-        if (closeWindowEvent.window && windowsToRemove) {
+        if (closeWindowEvent.window && windowsToRemove)
+        {
             windowsToRemove->push_back(closeWindowEvent.window);
         }
     }
@@ -73,7 +74,8 @@ std::tuple<vsg::ref_ptr<vsg::CommandGraph>, vsg::ref_ptr<vsg::Window>> createWin
     traits->width = width;
     traits->height = height;
     traits->windowTitle = filename.string() + (isMainWindow ? " (Main)" : "");
-    if (refTraits) {
+    if (refTraits)
+    {
         traits->debugLayer = refTraits->debugLayer;
         traits->apiDumpLayer = refTraits->apiDumpLayer;
         traits->device = refTraits->device;
@@ -104,21 +106,24 @@ std::tuple<vsg::ref_ptr<vsg::CommandGraph>, vsg::ref_ptr<vsg::Window>> createWin
                                       centre, vsg::dvec3(0.0, 0.0, 1.0));
 
     vsg::ref_ptr<vsg::ProjectionMatrix> perspective;
-    if (isMainWindow) {
+    if (isMainWindow)
+    {
         // For main window, check for ellipsoid model like in original code
         auto ellipsoidModel = node->getRefObject<vsg::EllipsoidModel>("EllipsoidModel");
         if (ellipsoidModel)
         {
             double horizonMountainHeight = 0.0;
-            perspective = vsg::EllipsoidPerspective::create(lookAt, ellipsoidModel, 30.0, 
-                static_cast<double>(width) / static_cast<double>(height), nearFarRatio, horizonMountainHeight);
+            perspective = vsg::EllipsoidPerspective::create(lookAt, ellipsoidModel, 30.0,
+                                                            static_cast<double>(width) / static_cast<double>(height), nearFarRatio, horizonMountainHeight);
         }
         else
         {
             perspective = vsg::Perspective::create(30.0, static_cast<double>(width) / static_cast<double>(height),
                                                    nearFarRatio * radius, radius * 4.5);
         }
-    } else {
+    }
+    else
+    {
         perspective = vsg::Perspective::create(30.0, static_cast<double>(width) / static_cast<double>(height),
                                                nearFarRatio * radius, radius * 4.5);
     }
@@ -177,7 +182,7 @@ int main(int argc, char** argv)
 
         // Resource hints
         vsg::ref_ptr<vsg::ResourceHints> resourceHints;
-        if (vsg::Path resourceFile; arguments.read("--resource", resourceFile)) 
+        if (vsg::Path resourceFile; arguments.read("--resource", resourceFile))
             resourceHints = vsg::read_cast<vsg::ResourceHints>(resourceFile);
 
         if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
@@ -198,8 +203,7 @@ int main(int argc, char** argv)
             {"models/teapot.vsgt", 100, 100, 800, 600, {}, false, nullptr, nullptr, true}, // Main window
             {"models/lz.vsgt", 50, 50, 512, 480, {}, false, nullptr, nullptr, false},
             {"models/openstreetmap.vsgt", 600, 50, 512, 480, {}, false, nullptr, nullptr, false},
-            {"models/teapot.vsgt", 1150, 50, 512, 480, {}, false, nullptr, nullptr, false}
-        };
+            {"models/teapot.vsgt", 1150, 50, 512, 480, {}, false, nullptr, nullptr, false}};
 
         // Set up resource hints
         if (!resourceHints)
@@ -216,8 +220,8 @@ int main(int argc, char** argv)
         vsg::ref_ptr<vsg::WindowTraits> refTraits = nullptr;
         for (auto& info : windowInfos)
         {
-            auto [cmdGraph, newWindow] = createWindowWithModel(viewer, info.filename, options, 
-                info.x, info.y, info.width, info.height, refTraits, info.isMainWindow);
+            auto [cmdGraph, newWindow] = createWindowWithModel(viewer, info.filename, options,
+                                                               info.x, info.y, info.width, info.height, refTraits, info.isMainWindow);
             if (cmdGraph && newWindow)
             {
                 info.window = newWindow;
@@ -237,7 +241,7 @@ int main(int argc, char** argv)
         while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
         {
             auto currentTime = std::chrono::steady_clock::now();
-            
+
             // Handle window removal
             for (auto& windowToRemove : windowsToRemove)
             {
@@ -247,11 +251,11 @@ int main(int argc, char** argv)
                     if (info.window == windowToRemove)
                     {
                         std::cout << "Removing window for " << info.filename << ", will recreate in 2 seconds" << std::endl;
-                        
+
                         // Remove from viewer
                         viewer->deviceWaitIdle();
                         viewer->removeWindow(info.window);
-                        
+
                         // Clear our references
                         info.window = nullptr;
                         info.commandGraph = nullptr;
@@ -262,17 +266,17 @@ int main(int argc, char** argv)
                 }
             }
             windowsToRemove.clear();
-            
+
             // Check for windows that need recreation
             for (auto& info : windowInfos)
             {
                 if (info.needsRecreation && currentTime >= info.recreateTime)
                 {
                     std::cout << "Recreating window for " << info.filename << std::endl;
-                    auto [cmdGraph, newWindow] = createWindowWithModel(viewer, info.filename, options, 
-                        info.x, info.y, info.width, info.height, 
-                        refTraits, info.isMainWindow); // Use first window as reference if available
-                    
+                    auto [cmdGraph, newWindow] = createWindowWithModel(viewer, info.filename, options,
+                                                                       info.x, info.y, info.width, info.height,
+                                                                       refTraits, info.isMainWindow); // Use first window as reference if available
+
                     if (cmdGraph && newWindow)
                     {
                         info.window = newWindow;
@@ -291,7 +295,7 @@ int main(int argc, char** argv)
     }
     catch (const vsg::Exception& ve)
     {
-        std::cerr<<arguments<<std::endl;
+        std::cerr << arguments << std::endl;
         std::cerr << "\n[Exception] - " << ve.message << " result = " << ve.result << std::endl;
         return 1;
     }

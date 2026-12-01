@@ -2,9 +2,9 @@
 
 #include <vsgXchange/all.h>
 
+#include <vsgXchange/3DTiles.h>
 #include <vsgXchange/assimp.h>
 #include <vsgXchange/gltf.h>
-#include <vsgXchange/3DTiles.h>
 
 #include <algorithm>
 #include <chrono>
@@ -31,20 +31,18 @@ namespace CustomBuilders
             return MyGltfBuilder::create(*this, copyop);
         }
 
-
         vsg::ref_ptr<vsg::Object> createSceneGraph(vsg::ref_ptr<vsgXchange::gltf::glTF> in_model, vsg::ref_ptr<const vsg::Options> in_options) override
         {
-            vsg::info("MyGltfBuilder::createSceneGraph(", in_model, ", ", in_options,") ", this);
+            vsg::info("MyGltfBuilder::createSceneGraph(", in_model, ", ", in_options, ") ", this);
             return Inherit::createSceneGraph(in_model, in_options);
         }
-
     };
-}
+} // namespace CustomBuilders
 EVSG_type_name(CustomBuilders::MyGltfBuilder)
 #endif
 
 #ifdef vsgXchange_3DTiles
-namespace CustomBuilders
+    namespace CustomBuilders
 {
     class MyTiles3DBuilder : public vsg::Inherit<vsgXchange::Tiles3D::Builder, MyTiles3DBuilder>
     {
@@ -65,7 +63,7 @@ namespace CustomBuilders
 
         vsg::ref_ptr<vsg::Object> createSceneGraph(vsg::ref_ptr<vsgXchange::Tiles3D::Tileset> tileset, vsg::ref_ptr<const vsg::Options> in_options) override
         {
-            vsg::info("MyTiles3DBuilder::createSceneGraph(", tileset, ", ", in_options,") ", this);
+            vsg::info("MyTiles3DBuilder::createSceneGraph(", tileset, ", ", in_options, ") ", this);
             return Inherit::createSceneGraph(tileset, in_options);
         }
     };
@@ -74,7 +72,7 @@ EVSG_type_name(CustomBuilders::MyTiles3DBuilder)
 #endif
 
 #ifdef vsgXchange_assimp
-namespace CustomBuilders
+    namespace CustomBuilders
 {
     class MyAssimpBuilder : public vsg::Inherit<vsgXchange::assimp::Builder, MyAssimpBuilder>
     {
@@ -99,12 +97,11 @@ namespace CustomBuilders
             return Inherit::createSceneGraph(in_scene, in_options, ext);
         }
     };
-
 }
 EVSG_type_name(CustomBuilders::MyAssimpBuilder)
 #endif
 
-int main(int argc, char** argv)
+    int main(int argc, char** argv)
 {
     try
     {
@@ -187,7 +184,6 @@ int main(int argc, char** argv)
         {
             resourceHints = vsg::read_cast<vsg::ResourceHints>(resourceHintsFilename, options);
         }
-
 
         if (int log_level = 0; arguments.read("--log-level", log_level)) vsg::Logger::instance()->level = vsg::Logger::Level(log_level);
         auto logFilename = arguments.value<vsg::Path>("", "--log");

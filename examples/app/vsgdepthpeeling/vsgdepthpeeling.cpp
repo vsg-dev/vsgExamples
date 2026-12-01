@@ -11,8 +11,8 @@
 #include <iostream>
 #include <thread>
 
-vsg::ref_ptr<vsg::Node> createBox(vsg::oit::depthpeeling::Builder& builder, 
-    vsg::ref_ptr<vsg::Data> texture, vsg::vec4 color, vsg::vec3 offset)
+vsg::ref_ptr<vsg::Node> createBox(vsg::oit::depthpeeling::Builder& builder,
+                                  vsg::ref_ptr<vsg::Data> texture, vsg::vec4 color, vsg::vec3 offset)
 {
     using namespace vsg;
 
@@ -127,12 +127,11 @@ vsg::ref_ptr<vsg::Group> createScene(vsg::oit::depthpeeling::Builder& builder, v
 {
     auto scene = vsg::Group::create();
 
-    static const std::array<vsg::vec4, 5> colors = {{
-        vsg::vec4(1.0, 1.0, 0.0, 1.0),
-        vsg::vec4(0.0, 1.0, 1.0, 1.0),
-        vsg::vec4(1.0, 0.0, 0.0, 0.5),
-        vsg::vec4(0.0, 1.0, 0.0, 0.5),
-        vsg::vec4(0.0, 0.0, 1.0, 0.5)}};
+    static const std::array<vsg::vec4, 5> colors = {{vsg::vec4(1.0, 1.0, 0.0, 1.0),
+                                                     vsg::vec4(0.0, 1.0, 1.0, 1.0),
+                                                     vsg::vec4(1.0, 0.0, 0.0, 0.5),
+                                                     vsg::vec4(0.0, 1.0, 0.0, 0.5),
+                                                     vsg::vec4(0.0, 0.0, 1.0, 0.5)}};
 
     if (largeScene)
     {
@@ -171,14 +170,14 @@ int main(int argc, char** argv)
         // create windowTraits using the any command line arugments to configure settings
         auto windowTraits = vsg::WindowTraits::create(arguments);
 
-        // NOTE: 
-        // depth peeling requires the use of input attachments to read back the depth and color information from previous peels, 
+        // NOTE:
+        // depth peeling requires the use of input attachments to read back the depth and color information from previous peels,
         // so we need to ensure that the swapchain image usage and depth image usage include VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT
         // and we also need to ensure that the depth image usage includes VK_IMAGE_USAGE_TRANSFER_SRC_BIT so that we can use
         // the depth image in transparency passes to reject fragments that are behind the nearest opaque fragments.
         windowTraits->swapchainPreferences.imageUsage |=
             (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT);
-        windowTraits->depthImageUsage |= 
+        windowTraits->depthImageUsage |=
             (VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
 
         // if we want to redirect std::cout and std::cerr to the vsg::Logger call vsg::Logger::redirect_stdout()
@@ -199,7 +198,7 @@ int main(int argc, char** argv)
 
         if (uint32_t numOperationThreads = 0; arguments.read("--ot", numOperationThreads)) options->operationThreads = vsg::OperationThreads::create(numOperationThreads);
 
-        if (arguments.read({ "-s", "--sampled" }))
+        if (arguments.read({"-s", "--sampled"}))
         {
             windowTraits->samples = VK_SAMPLE_COUNT_8_BIT;
         }
@@ -339,8 +338,8 @@ int main(int argc, char** argv)
         // add trackball handler to respond to mouse events for interactive camera control
         viewer->addEventHandler(vsg::Trackball::create(camera));
 
-        // create the needed render graphs used for depth peeling 
-    	auto renderGraphs = builder->createRenderGraphs();
+        // create the needed render graphs used for depth peeling
+        auto renderGraphs = builder->createRenderGraphs();
 
         // create command graph and assign the render graphs to it
         auto commandGraph = vsg::CommandGraph::create(window);
