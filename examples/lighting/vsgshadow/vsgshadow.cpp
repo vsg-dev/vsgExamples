@@ -247,8 +247,8 @@ int main(int argc, char** argv)
     }
 #endif
 
-    auto shadowMapBias = vsg::ShadowMapBiasValue::create();
-    arguments.read("--sb", shadowMapBias->value());
+    vsg::ShadowMapBias shadowMapBias;
+    arguments.read("--sb", shadowMapBias.constantBias, shadowMapBias.slopeBias, shadowMapBias.normalOffset);
     double lambda = arguments.value<double>(0.5, "--lambda");
     double maxShadowDistance = arguments.value<double>(1e8, "--sd");
     double nearFarRatio = arguments.value<double>(0.001, "--nf");
@@ -627,7 +627,7 @@ int main(int argc, char** argv)
     auto view = vsg::View::create();
     view->camera = camera;
     view->viewDependentState->maxShadowDistance = maxShadowDistance;
-    view->viewDependentState->shadowMapBias = shadowMapBias;
+    view->viewDependentState->shadowMapBias->set(shadowMapBias);
     view->viewDependentState->lambda = lambda;
     if (overrideShadowSettings) view->viewDependentState->shadowSettingsOverride[{}] = vsg::HardShadows::create(1);
 
