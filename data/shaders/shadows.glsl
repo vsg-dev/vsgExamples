@@ -95,7 +95,7 @@ vec3 calculateShadowEyePos(vec3 eyePos, vec3 normal, vec3 direction)
 {
     float cosLight = dot(normal, direction);
     float sinLight = sqrt(max(1.0 - cosLight * cosLight, 0.0));
-    return eyePos + direction*shadowMapBias.constantBias + normal * (sinLight * (shadowMapBias.normalOffset + shadowMapBias.slopeBias * length(eyePos)));
+    return eyePos + normal * (sinLight * (shadowMapBias.normalOffset + shadowMapBias.slopeBias * length(eyePos)));
 }
 
 #ifdef VSG_SHADOWS_PCSS

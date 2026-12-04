@@ -29,7 +29,7 @@ int main(int argc, char** argv)
     auto outputFilename = arguments.value<vsg::Path>("", "-o");
     auto outputShaderSetFilename = arguments.value<vsg::Path>("", "--os");
     auto horizonMountainHeight = arguments.value(0.0, "--hmh");
-    auto nearFarRatio = arguments.value<double>(0.001, "--nfr");
+    auto nearFarRatio = arguments.value<double>(0.0001, "--nfr");
     bool reportAverageFrameRate = arguments.read("--fps");
     bool inherit = arguments.read("--inherit");
 

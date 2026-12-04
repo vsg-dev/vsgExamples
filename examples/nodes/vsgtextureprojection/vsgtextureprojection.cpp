@@ -243,7 +243,7 @@ int main(int argc, char** argv)
     arguments.read("--sb", shadowMapBias.constantBias, shadowMapBias.slopeBias, shadowMapBias.normalOffset);
     double maxShadowDistance = arguments.value<double>(1e8, "--sd");
     double lambda = arguments.value<double>(0.5, "--lambda");
-    auto nearFarRatio = arguments.value<double>(0.001, "--nf");
+    auto nearFarRatio = arguments.value<double>(0.0001, "--nf");
 
     auto deviceFeatures = windowTraits->deviceFeatures = vsg::DeviceFeatures::create();
     deviceFeatures->get().samplerAnisotropy = VK_TRUE;

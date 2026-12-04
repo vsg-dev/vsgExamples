@@ -251,7 +251,7 @@ int main(int argc, char** argv)
     arguments.read("--sb", shadowMapBias.constantBias, shadowMapBias.slopeBias, shadowMapBias.normalOffset);
     double lambda = arguments.value<double>(0.5, "--lambda");
     double maxShadowDistance = arguments.value<double>(1e8, "--sd");
-    double nearFarRatio = arguments.value<double>(0.001, "--nf");
+    double nearFarRatio = arguments.value<double>(0.0001, "--nf");
 
     bool depthClamp = arguments.read({"--dc", "--depthClamp"});
     if (depthClamp)
