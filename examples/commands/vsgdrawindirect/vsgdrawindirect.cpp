@@ -351,7 +351,7 @@ int main(int argc, char** argv)
         auto commandGraph = vsg::CommandGraph::create(window);
 
         auto numFrames = arguments.value(-1, "-f");
-        auto nearFarRatio = arguments.value<double>(0.001, "--nfr");
+        auto nearFarRatio = arguments.value<double>(0.0001, "--nfr");
 
         auto device = window->getOrCreateDevice();
 

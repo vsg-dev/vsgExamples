@@ -103,7 +103,7 @@ int main(int argc, char** argv)
         auto LODScale = arguments.value<double>(1.0, "--LODScale");
 
         auto horizonMountainHeight = arguments.value(0.0, "--hmh");
-        auto nearFarRatio = arguments.value<double>(0.001, "--nfr");
+        auto nearFarRatio = arguments.value<double>(0.0001, "--nfr");
         if (arguments.read("--rgb")) options->mapRGBtoRGBAHint = false;
 
         std::string shaderSetName;

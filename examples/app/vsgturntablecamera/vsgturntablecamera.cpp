@@ -120,7 +120,7 @@ int main(int argc, char** argv)
         auto loadLevels = arguments.value(0, "--load-levels");
         auto maxPagedLOD = arguments.value(0, "--maxPagedLOD");
         auto horizonMountainHeight = arguments.value(0.0, "--hmh");
-        auto nearFarRatio = arguments.value<double>(0.001, "--nfr");
+        auto nearFarRatio = arguments.value<double>(0.0001, "--nfr");
         if (arguments.read("--rgb")) options->mapRGBtoRGBAHint = false;
 
         bool depthClamp = arguments.read({"--dc", "--depthClamp"});

@@ -231,7 +231,7 @@ int main(int argc, char** argv)
         if (int log_level = 0; arguments.read("--log-level", log_level)) vsg::Logger::instance()->level = vsg::Logger::Level(log_level);
         auto logFilename = arguments.value<vsg::Path>("", "--log");
 
-        auto nearFarRatio = arguments.value<double>(0.001, "--nfr");
+        auto nearFarRatio = arguments.value<double>(0.0001, "--nfr");
 
         vsg::ref_ptr<vsg::Instrumentation> instrumentation;
         if (arguments.read({"--gpu-annotation", "--ga"}) && vsg::isExtensionSupported(VK_EXT_DEBUG_UTILS_EXTENSION_NAME))

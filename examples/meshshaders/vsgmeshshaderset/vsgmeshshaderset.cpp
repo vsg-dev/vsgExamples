@@ -336,7 +336,7 @@ int main(int argc, char** argv)
         auto maxTime = arguments.value(std::numeric_limits<double>::max(), "--max-time");
         bool baricentric = arguments.read({"--baricentric", "-b"});
         auto horizonMountainHeight = arguments.value(0.0, "--hmh");
-        auto nearFarRatio = arguments.value<double>(0.001, "--nfr");
+        auto nearFarRatio = arguments.value<double>(0.0001, "--nfr");
         bool reportAverageFrameRate = arguments.read("--fps");
         if (arguments.read({"-t", "--test"}))
         {

@@ -178,7 +178,7 @@ int main(int argc, char** argv)
     auto direction = arguments.value(vsg::dvec3(-0.25, 0.25, -1.0), "--direction");
     auto lambda = arguments.value<double>(0.25, "--lambda");
     double maxShadowDistance = arguments.value<double>(1e8, "--sd");
-    double nearFarRatio = arguments.value<double>(0.001, "--nf");
+    double nearFarRatio = arguments.value<double>(0.0001, "--nf");
     vsg::ref_ptr<vsg::ShadowSettings> shadowSettings;
 
     auto numShadowMapsPerLight = arguments.value<uint32_t>(3, "--sm");
