@@ -10,4 +10,5 @@ add_subdirectory(vsgspotshadow)
 
 if (vsgXchange_FOUND)
     add_subdirectory(vsgallocationtests)
+    add_subdirectory(vsgskeletonroots)
 endif()
