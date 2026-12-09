@@ -37,6 +37,14 @@ int main(int argc, char** argv)
 
     struct Print : public vsg::ConstVisitor
     {
+        Print()
+        {
+            auto logger = vsg::StdLogger::create();
+            logger->infoPrefix = "";
+
+            output.logger = logger;
+        }
+
         vsg::LogOutput output;
 
         void apply(const vsg::Object& object) override
