@@ -234,6 +234,7 @@ int main(int argc, char** argv)
         auto scene = vsg::Group::create();
         scene->addChild(vsg::createHeadlight());
 
+        bool report = arguments.read("--report");
         vsg::Animations animations;
         bool passed = true;
         double x = -2.5;
@@ -242,6 +243,7 @@ int main(int argc, char** argv)
             auto options = vsg::Options::create(test.reader);
             options->extensionHint = ".glb";
             options->sceneCoordinateConvention = vsg::CoordinateConvention::Y_UP;
+            options->setValue("report", report);
 
             std::istringstream input(createModel(test.color, test.animatedEmpty));
             auto model = vsg::read_cast<vsg::Node>(input, options);
