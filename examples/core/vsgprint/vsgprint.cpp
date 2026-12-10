@@ -53,18 +53,28 @@ int main(int argc, char** argv)
             object.traverse(*this);
             output.leave();
         }
+
         void apply(const vsg::AnimationSampler& sampler) override
         {
             output.enter(sampler.className(), " ", &sampler, " name = ", sampler.name," {");
             sampler.traverse(*this);
             output.leave();
         }
+
         void apply(const vsg::JointSampler& sampler) override
         {
             output.enter(sampler.className(), " ", &sampler, " name = ", sampler.name," jointMap = ", sampler.jointMap, " {");
             sampler.traverse(*this);
             output.leave();
         }
+
+        void apply(const vsg::TransformSampler& sampler) override
+        {
+            output.enter(sampler.className(), " ", &sampler, " name = ", sampler.name," object = ", sampler.object, " {");
+            sampler.traverse(*this);
+            output.leave();
+        }
+
         void apply(const vsg::Joint& joint) override
         {
             output.enter(joint.className(), " ", &joint, " name = ", joint.name,", index = ", joint.index, " {");
