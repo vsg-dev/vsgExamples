@@ -158,6 +158,10 @@ int main(int argc, char** argv)
         resourceHints = vsg::read_cast<vsg::ResourceHints>(resourceHintsFilename, options);
     }
 
+    // should animations be automatically played
+    auto autoPlay = !arguments.read({"--no-auto-play", "--nop"});
+    auto maxTime = arguments.value(std::numeric_limits<double>::max(), "--max-time");
+
     if (arguments.errors()) return arguments.writeErrorMessages(std::cerr);
 
     vsg::Path filename = (argc > 1) ? arguments[1] : vsg::Path("models/lz.vsgt");
@@ -309,10 +313,21 @@ int main(int argc, char** argv)
 
     if (instrumentation) viewer->assignInstrumentation(instrumentation);
 
+    if (autoPlay)
+    {
+        // find any animation groups in the loaded scene graph and play the first animation in each of the animation groups.
+        auto animationGroups = vsg::visit<vsg::FindAnimations>(scenegraph).animationGroups;
+        for (auto ag : animationGroups)
+        {
+            if (!ag->animations.empty()) viewer->animationManager->play(ag->animations.front());
+        }
+    }
     viewer->compile(resourceHints);
 
+    viewer->start_point() = vsg::clock::now();
+
     // rendering main loop
-    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
+    while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0) && (viewer->getFrameStamp()->simulationTime < maxTime))
     {
         // pass any events into EventHandlers assigned to the Viewer
         viewer->handleEvents();
