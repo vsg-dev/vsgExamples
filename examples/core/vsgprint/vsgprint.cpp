@@ -63,7 +63,7 @@ int main(int argc, char** argv)
 
         void apply(const vsg::JointSampler& sampler) override
         {
-            output.enter(sampler.className(), " ", &sampler, " name = ", sampler.name," jointMap = ", sampler.jointMap, " {");
+            output.enter(sampler.className(), " ", &sampler, " name = ", sampler.name, " {");
             sampler.traverse(*this);
             output.leave();
         }
