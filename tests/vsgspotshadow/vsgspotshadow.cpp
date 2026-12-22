@@ -1,4 +1,5 @@
 // Spot light shadows on PBR materials: run as is (no shadow), then with --fix.
+// --radius <r>: PCSS spot light with a source radius of r, seen with the light itself above the top of the view.
 #include <vsg/all.h>
 
 #include <atomic>
@@ -25,7 +26,7 @@ bool fixSpotShadowCone(vsg::ShaderSet& shaderSet)
     return false;
 }
 
-vsg::ref_ptr<vsg::Node> createSpotLightScene(bool fix, bool pbr)
+vsg::ref_ptr<vsg::Node> createSpotLightScene(bool fix, bool pbr, double radius)
 {
     auto builder = vsg::Builder::create();
 
@@ -33,7 +34,7 @@ vsg::ref_ptr<vsg::Node> createSpotLightScene(bool fix, bool pbr)
     {
         auto shaderSet = vsg::createPhysicsBasedRenderingShaderSet();
         shaderSet->defaultShaderHints = vsg::ShaderCompileSettings::create();
-        shaderSet->defaultShaderHints->defines.insert("VSG_SHADOWS_HARD");
+        shaderSet->defaultShaderHints->defines.insert(radius > 0.0 ? "VSG_SHADOWS_PCSS" : "VSG_SHADOWS_HARD");
         if (fix && !fixSpotShadowCone(*shaderSet)) std::cout << "pbr shader line not found" << std::endl;
 
         builder->shaderSet = shaderSet;
@@ -68,6 +69,12 @@ vsg::ref_ptr<vsg::Node> createSpotLightScene(bool fix, bool pbr)
     spot->outerAngle = vsg::radians(45.0);
     spot->intensity = 100.0f;
     spot->shadowSettings = vsg::HardShadows::create(1);
+    if (radius > 0.0)
+    {
+        // radius is the size of the light source, it sets the width of the PCSS penumbra
+        spot->radius = radius;
+        spot->shadowSettings = vsg::PercentageCloserSoftShadows::create(1);
+    }
     auto transform = vsg::MatrixTransform::create(vsg::translate(2.0, -1.0, 8.0));
     transform->addChild(spot);
     scene->addChild(transform);
@@ -228,6 +235,7 @@ int main(int argc, char** argv)
 {
     vsg::CommandLine arguments(&argc, argv);
     bool fix = arguments.read("--fix");
+    double radius = arguments.value(0.0, "--radius");
     bool pbr = !arguments.read("--phong");
 
     std::string lightCase = "b";
@@ -249,7 +257,7 @@ int main(int argc, char** argv)
     }
     else
     {
-        scene = createSpotLightScene(fix, pbr);
+        scene = createSpotLightScene(fix, pbr, radius);
     }
 
     if (!scene) return 1;
@@ -257,6 +265,8 @@ int main(int argc, char** argv)
     auto window = vsg::Window::create(vsg::WindowTraits::create(1024, 768, "spot shadow"));
     auto lookAt = vsg::LookAt::create(vsg::dvec3(0.0, -14.0, 10.0), vsg::dvec3(0.0, 0.0, 0.0), vsg::dvec3(0.0, 0.0, 1.0));
     if (paged) lookAt->eye.set(0.0, -400.0, 300.0);
+    // lower the camera so that the lit ground and the box are in view, but the light at 8m above the ground is not
+    if (radius > 0.0) lookAt->eye.set(0.0, -14.0, 3.0);
     auto perspective = vsg::Perspective::create(45.0, 1024.0 / 768.0, 0.1, paged ? 2000.0 : 100.0);
     auto camera = vsg::Camera::create(perspective, lookAt, vsg::ViewportState::create(window->extent2D()));
 
@@ -271,6 +281,7 @@ int main(int argc, char** argv)
     viewer->compile();
 
     int numReported = -1;
+    int numSpotLightsReported = -1;
     while (viewer->advanceToNextFrame() && (numFrames < 0 || (numFrames--) > 0))
     {
         if (paged && viewer->getFrameStamp()->frameCount % 100 == 0 && numReported != tileReader->numRead)
@@ -283,6 +294,13 @@ int main(int argc, char** argv)
         viewer->update();
         viewer->recordAndSubmit();
         viewer->present();
+
+        int numSpotLights = static_cast<int>(view->viewDependentState->spotLights.size());
+        if (numSpotLights != numSpotLightsReported)
+        {
+            numSpotLightsReported = numSpotLights;
+            std::cout << "spot lights passed to the GPU: " << numSpotLights << std::endl;
+        }
     }
     return 0;
 }
