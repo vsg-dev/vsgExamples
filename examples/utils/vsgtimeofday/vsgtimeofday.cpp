@@ -9,79 +9,6 @@
 #include <iostream>
 #include <thread>
 
-namespace vsg
-{
-
-struct DateTime
-{
-    int16_t year = 1970;
-    int8_t month = 1; // 1..12
-    int8_t day = 1; // 1..31
-
-    unsigned int zone : 10 = 0; // 0..1023 enough for std::std::chrono::get_tzdb()
-
-    int hour : 6 = 0; // 0..23
-    int8_t minute = 0; // 0..59
-    int8_t second = 0; // 0..59
-};
-
-using DateTimeValue = vsg::Value<DateTime>;
-
-std::ostream& operator << (std::ostream& out, const DateTime& dateTime)
-{
-    out<<"{"<<std::endl;
-    out<<"   year "<<dateTime.year <<std::endl;
-    out<<"   month "<<int(dateTime.month) <<std::endl;
-    out<<"   day "<<int(dateTime.day) <<std::endl;
-    out<<"   hour "<<int(dateTime.hour) <<std::endl;
-    out<<"   minute "<<int(dateTime.minute) <<std::endl;
-    out<<"   second "<<int(dateTime.second) <<std::endl;
-    out<<"}";
-    return out;
-}
-
-DateTime getCurrentDateTime()
-{
-    DateTime dateTime;
-
-    #if (__cpp_lib_chrono >= 201907L)
-    const std::chrono::time_point now{std::chrono::system_clock::now()};
-
-    const std::chrono::year_month_day ymd{std::chrono::floor<std::chrono::days>(now)};
-    dateTime.year = static_cast<int>(ymd.year());
-    dateTime.month = static_cast<unsigned>(ymd.month());
-    dateTime.day = static_cast<unsigned>(ymd.day());
-
-    std::chrono::hh_mm_ss hms{now - std::chrono::floor<std::chrono::days>(now)};
-    dateTime.hour = hms.hours().count();
-    dateTime.minute = hms.minutes().count();
-    dateTime.second = hms.seconds().count();
-
-    #endif
-
-    return dateTime;
-}
-
-
-DateTime getCurrentDateTime2()
-{
-    DateTime dateTime;
-
-    std::time_t time_since_epoch = std::time(nullptr);
-    std::tm* time_calander = gmtime(&time_since_epoch) ;
-
-    dateTime.year = 1900 + time_calander->tm_year;
-    dateTime.month = 1 + time_calander->tm_mon;
-    dateTime.day = time_calander->tm_mday;
-    dateTime.hour = time_calander->tm_hour;
-    dateTime.minute = time_calander->tm_min;
-    dateTime.second = time_calander->tm_sec;
-
-    return dateTime;
-}
-
-}
-
 
 int main(int argc, char** argv)
 {
@@ -131,12 +58,9 @@ int main(int argc, char** argv)
 
 
     auto dateTime = vsg::getCurrentDateTime();
-    auto dateTime2 = vsg::getCurrentDateTime2();
-
     auto dateTimeValue = vsg::DateTimeValue::create(vsg::getCurrentDateTime());
 
     std::cout<<"dateTime = "<<dateTime<<std::endl;
-    std::cout<<"dateTime2 = "<<dateTime2<<std::endl;
     std::cout<<"dateTimeValue = "<<dateTimeValue->value()<<std::endl;
 
     return 0;
