@@ -50,24 +50,48 @@ int main(int argc, char** argv)
     bool hasSpecularColor = arguments.read("--specular", specularColor);
     vsg::vec4 diffuseColor;
     bool hasDiffuseColor = arguments.read("--diffuse", diffuseColor);
-    if (stateInfo.lighting && (hasDiffuseColor || hasSpecularColor))
+
+    if (arguments.read("--pbr"))
+    {
+        builder->shaderSet = vsg::createPhysicsBasedRenderingShaderSet(options);
+    }
+    else if (arguments.read("--phong"))
     {
         builder->shaderSet = vsg::createPhongShaderSet(options);
+    }
+
+    if (stateInfo.lighting && (hasDiffuseColor || hasSpecularColor))
+    {
         if (auto& materialBinding = builder->shaderSet->getDescriptorBinding("material"))
         {
-            auto mat = vsg::PhongMaterialValue::create();
-            if (hasSpecularColor)
+            if (auto pbr_material = materialBinding.data.cast<vsg::PbrMaterialValue>())
             {
-                vsg::info("specular = ", specularColor);
-                mat->value().specular = specularColor;
+                if (hasSpecularColor)
+                {
+                    vsg::info("specular = ", specularColor);
+                    pbr_material->value().specularFactor = specularColor;
+                }
+                if (hasDiffuseColor)
+                {
+                    vsg::info("diffuse= ", diffuseColor);
+                    pbr_material->value().diffuseFactor = diffuseColor;
+                }
+                vsg::info("using custom material ", pbr_material);
             }
-            if (hasDiffuseColor)
+            else if (auto phong_material = materialBinding.data.cast<vsg::PhongMaterialValue>())
             {
-                vsg::info("diffuse= ", diffuseColor);
-                mat->value().diffuse = diffuseColor;
+                if (hasSpecularColor)
+                {
+                    vsg::info("specular = ", specularColor);
+                    phong_material->value().specular = specularColor;
+                }
+                if (hasDiffuseColor)
+                {
+                    vsg::info("diffuse= ", diffuseColor);
+                    phong_material->value().diffuse = diffuseColor;
+                }
+                vsg::info("using custom material ", phong_material);
             }
-            materialBinding.data = mat;
-            vsg::info("using custom material ", mat);
         }
     }
 
