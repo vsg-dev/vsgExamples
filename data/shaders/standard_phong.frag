@@ -150,8 +150,8 @@ void main()
     vec4 diffuseColor = vertexColor * material.diffuseColor;
 #ifdef VSG_DIFFUSE_MAP
     #ifdef VSG_GREYSCALE_DIFFUSE_MAP
-        float v = texture(diffuseMap, texCoordDiffuse).s;
-        diffuseColor *= vec4(v, v, v, 1.0);
+        float gs = texture(diffuseMap, texCoordDiffuse).s;
+        diffuseColor *= vec4(gs, gs, gs, 1.0);
     #else
         diffuseColor *= texture(diffuseMap, texCoordDiffuse);
     #endif

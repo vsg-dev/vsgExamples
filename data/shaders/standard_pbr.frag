@@ -338,8 +338,8 @@ void main()
 
 #ifdef VSG_DIFFUSE_MAP
     #ifdef VSG_GREYSCALE_DIFFUSE_MAP
-        float v = texture(diffuseMap, texCoordDiffuse).s * pbr.baseColorFactor;
-        baseColor = vertexColor * vec4(v, v, v, 1.0);
+        float gs = texture(diffuseMap, texCoordDiffuse).s;
+        baseColor = vertexColor * vec4(gs, gs, gs, 1.0) * pbr.baseColorFactor;
     #else
         baseColor = vertexColor * texture(diffuseMap, texCoordDiffuse) * pbr.baseColorFactor;
     #endif
