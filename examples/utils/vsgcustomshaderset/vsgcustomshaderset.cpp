@@ -125,6 +125,20 @@ int main(int argc, char** argv)
         vsg::write(vsg_scene, outputFilename, options);
     }
 
+
+    auto& features = windowTraits->deviceFeatures;
+#if 0
+    auto& vulkan12Features = features->get<VkPhysicalDeviceVulkan12Features, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES>();
+    vulkan12Features.shaderInt8 = VK_TRUE;
+    vulkan12Features.storageBuffer8BitAccess = VK_TRUE;
+    vulkan12Features.uniformAndStorageBuffer8BitAccess = VK_TRUE;
+
+    auto& vulkan11Features = features->get<VkPhysicalDeviceVulkan11Features, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES>();
+    vulkan11Features.uniformAndStorageBuffer16BitAccess = VK_TRUE;
+#endif
+
+    features->get().shaderFloat64 = VK_TRUE;
+
     // create the viewer and assign window(s) to it
     auto viewer = vsg::Viewer::create();
     auto window = vsg::Window::create(windowTraits);
@@ -159,11 +173,18 @@ int main(int argc, char** argv)
 
     auto camera = vsg::Camera::create(perspective, lookAt, vsg::ViewportState::create(window->extent2D()));
 
+    auto view = vsg::View::create();
+    view->viewDependentState->shaderSet = shaderSet;
+    view->camera = camera;
+    view->addChild(vsg_scene);
+
     // add close handler to respond to the close window button and pressing escape
     viewer->addEventHandler(vsg::CloseHandler::create(viewer));
     viewer->addEventHandler(vsg::Trackball::create(camera, ellipsoidModel));
 
-    auto commandGraph = vsg::createCommandGraphForView(window, camera, vsg_scene);
+    auto renderGraph = vsg::RenderGraph::create(window, view);
+    auto commandGraph = vsg::CommandGraph::create(window, renderGraph);
+
     viewer->assignRecordAndSubmitTaskAndPresentation({commandGraph});
 
     viewer->compile();

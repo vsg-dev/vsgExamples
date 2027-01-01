@@ -1,6 +1,8 @@
 #version 450
 #extension GL_ARB_separate_shader_objects : enable
-#pragma import_defines (FOG_FUNCTION, VSG_TEXTURECOORD_0, VSG_TEXTURECOORD_1, VSG_TEXTURECOORD_2, VSG_TEXTURECOORD_3, , VSG_POINT_SPRITE, VSG_DIFFUSE_MAP, VSG_GREYSCALE_DIFFUSE_MAP, VSG_DETAIL_MAP, VSG_EMISSIVE_MAP, VSG_LIGHTMAP_MAP, VSG_NORMAL_MAP, VSG_METALLROUGHNESS_MAP, VSG_SPECULAR_MAP, VSG_TWO_SIDED_LIGHTING, VSG_WORKFLOW_SPECGLOSS, VSG_SHADOWS_PCSS, VSG_SHADOWS_SOFT, VSG_SHADOWS_HARD, SHADOWMAP_DEBUG, VSG_ALPHA_TEST)
+#pragma import_defines (VSG_DATE_TIME, FOG_FUNCTION, VSG_TEXTURECOORD_0, VSG_TEXTURECOORD_1, VSG_TEXTURECOORD_2, VSG_TEXTURECOORD_3, , VSG_POINT_SPRITE, VSG_DIFFUSE_MAP, VSG_GREYSCALE_DIFFUSE_MAP, VSG_DETAIL_MAP, VSG_EMISSIVE_MAP, VSG_LIGHTMAP_MAP, VSG_NORMAL_MAP, VSG_METALLROUGHNESS_MAP, VSG_SPECULAR_MAP, VSG_TWO_SIDED_LIGHTING, VSG_WORKFLOW_SPECGLOSS, VSG_SHADOWS_PCSS, VSG_SHADOWS_SOFT, VSG_SHADOWS_HARD, SHADOWMAP_DEBUG, VSG_ALPHA_TEST)
+
+
 
 // define by default for backwards compatibility
 #define VSG_SHADOWS_HARD
@@ -94,6 +96,22 @@ layout(set = CUSTOM_DESCRIPTOR_SET, binding = 0) uniform Fog
     float end;
     float exponent;
 } fog;
+
+
+#define VSG_DATE_TIME 1
+
+#ifdef VSG_DATE_TIME
+layout(set = VIEW_DESCRIPTOR_SET, binding = 5) uniform DataTime
+{
+    int zone;   /// user defined zone code
+    int year; /// year, positive AD, negative BC
+    int month;    /// 1..12
+    int day;      /// 1..31
+    int hour;     /// 0..23
+    int minute;   /// 0..59
+    double second; /// maybe positive or negative and greater than 60
+} dateTime;
+#endif
 
 layout(location = 0) in vec3 eyePos;
 layout(location = 1) in vec3 normalDir;
@@ -606,6 +624,12 @@ void main()
             }
         }
     }
+#endif
+
+#ifdef VSG_DATE_TIME
+    if (dateTime.second<20.0) color.rgb = vec3(float(dateTime.second/20.0), 0.0, 0.0);
+    else if (dateTime.second<40.0) color.rgb = vec3(0.0, float((dateTime.second-20.0)/20.0), 0.0);
+    else color.rgb = vec3(0.0, 0.0, float((dateTime.second-40.0)/20.0));
 #endif
 
     outColor = vec4(color, baseColor.a);
