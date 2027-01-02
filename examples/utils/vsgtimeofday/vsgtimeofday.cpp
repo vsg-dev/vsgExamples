@@ -63,11 +63,11 @@ int main(int argc, char** argv)
 
     std::cout<<"dateTime = "<<dateTime<<std::endl;
     std::cout<<"dateTimeValue = "<<dateTimeValue->value()<<std::endl;
-    std::cout<<"julianDay = "<<std::setprecision(16)<<vsg::julianDay(dateTimeValue->value())<<std::endl;
-    std::cout<<"julianDay = "<<std::setprecision(16)<<static_cast<float>(vsg::julianDay(dateTimeValue->value()))<<std::endl;
+    std::cout<<"julianDate = "<<std::setprecision(16)<<vsg::julianDate(dateTimeValue->value())<<std::endl;
+    std::cout<<"julianDate = "<<std::setprecision(16)<<static_cast<float>(vsg::julianDate(dateTimeValue->value()))<<std::endl;
 
-    double wholeDay = std::floor(vsg::julianDay(dateTimeValue->value()));
-    double partDay = vsg::julianDay(dateTimeValue->value()) - wholeDay;
+    double wholeDay = std::floor(vsg::julianDate(dateTimeValue->value()));
+    double partDay = vsg::julianDate(dateTimeValue->value()) - wholeDay;
 
     std::cout<<"wholeDay = " << wholeDay << ", float = "<<static_cast<float>(wholeDay)<<std::endl;
     std::cout<<"partDay = " << partDay << ", float = "<<static_cast<float>(partDay)<<std::endl;

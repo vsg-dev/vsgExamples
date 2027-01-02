@@ -41,13 +41,31 @@ int main(int argc, char** argv)
         return 1;
     }
 
+    if (!shaderSet->defaultShaderHints) shaderSet->defaultShaderHints = vsg::ShaderCompileSettings::create();
+
     std::string fogFunction;
     if (arguments.read("--func", fogFunction))
     {
-        if (!shaderSet->defaultShaderHints) shaderSet->defaultShaderHints = vsg::ShaderCompileSettings::create();
         shaderSet->defaultShaderHints->defines["FOG_FUNCTION"] = fogFunction;
 
         //std::cout<<"shaderSet->defaultShaderHints->defines = "<<shaderSet->defaultShaderHints->defines.values<<std::endl;
+    }
+
+    if (arguments.read("--dt"))
+    {
+        shaderSet->defaultShaderHints->defines.insert("VSG_DATE_TIME");
+
+        if (std::is_same_v<double, decltype(vsg::DateTime::second)>)
+        {
+            vsg::info("vsg::DateTime::seconds is double, Enabling shaderFloat64");
+            auto& features = windowTraits->deviceFeatures;
+            features->get().shaderFloat64 = VK_TRUE;
+            shaderSet->defaultShaderHints->defines["VSG_SECOND_TYPE"] = "double";
+        }
+        else
+        {
+            shaderSet->defaultShaderHints->defines["VSG_SECOND_TYPE"] = "float";
+        }
     }
 
     bool fogSet = false;
@@ -125,19 +143,6 @@ int main(int argc, char** argv)
         vsg::write(vsg_scene, outputFilename, options);
     }
 
-
-    auto& features = windowTraits->deviceFeatures;
-#if 0
-    auto& vulkan12Features = features->get<VkPhysicalDeviceVulkan12Features, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES>();
-    vulkan12Features.shaderInt8 = VK_TRUE;
-    vulkan12Features.storageBuffer8BitAccess = VK_TRUE;
-    vulkan12Features.uniformAndStorageBuffer8BitAccess = VK_TRUE;
-
-    auto& vulkan11Features = features->get<VkPhysicalDeviceVulkan11Features, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES>();
-    vulkan11Features.uniformAndStorageBuffer16BitAccess = VK_TRUE;
-#endif
-
-    features->get().shaderFloat64 = VK_TRUE;
 
     // create the viewer and assign window(s) to it
     auto viewer = vsg::Viewer::create();
